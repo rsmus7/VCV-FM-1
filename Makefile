@@ -65,8 +65,9 @@ WAMR_DEFINES := $(WAMR_PLATFORM) $(WAMR_TARGET) -D_GNU_SOURCE \
 	-DWASM_ENABLE_WASM_TIME=0 -DWASM_ENABLE_WASM_CACHE=0
 
 ifeq ($(ARCH_WIN),1)
-WAMR_PLATFORM_SOURCES := $(filter-out %win_socket.c %win_file.c, $(wildcard dep/wamr/core/shared/platform/windows/*.c)) \
-	dep/wamr/core/shared/platform/windows/win_atomic.cpp
+WAMR_PLATFORM_SOURCES := $(filter-out %win_file.c, $(wildcard dep/wamr/core/shared/platform/windows/*.c)) \
+	dep/wamr/core/shared/platform/windows/win_atomic.cpp \
+	dep/wamr/core/shared/platform/common/memory/mremap.c
 else
 WAMR_PLATFORM_SOURCES := dep/wamr/core/shared/platform/$(if $(ARCH_MAC),darwin,linux)/platform_init.c \
 	$(filter-out %posix_clock.c %posix_file.c %posix_socket.c %posix_ipc.c, $(wildcard dep/wamr/core/shared/platform/common/posix/*.c)) \
@@ -118,7 +119,7 @@ $(foreach s,$(WAMR_SOURCES),$(eval build/$(s).o: CFLAGS += $(WAMR_DEFINES) -w))
 $(foreach s,$(WAMR_SOURCES),$(eval build/$(s).o: CXXFLAGS += $(WAMR_DEFINES) -w))
 
 ifeq ($(ARCH_WIN),1)
-LDFLAGS +=
+LDFLAGS += -lws2_32 -lntdll -lpthread
 else
 LDFLAGS += -lpthread -ldl -lm
 endif
