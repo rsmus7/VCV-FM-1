@@ -20,7 +20,8 @@ LEDs, parameters, MIDI in/out (incl. SysEx), persistent store and a media folder
 ## Build
 
 Requires the [VCV Rack SDK](https://vcvrack.com/manual/Building) next to the
-plugin directory (`../Rack-SDK`):
+plugin directory (`../Rack-SDK`). Built against Rack SDK **2.6.6**, runs on
+Rack **2.6.x** (for another minor version, rebuild with the matching SDK):
 
 ```sh
 make -j$(nproc)
