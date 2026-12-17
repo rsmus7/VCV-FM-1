@@ -341,6 +341,7 @@ struct VibeWidget : ModuleWidget {
 	VibeWidget(VibeModule* m) : module(m) {
 		setModule(m);
 		box.size = Vec(RACK_GRID_WIDTH * 40, RACK_GRID_HEIGHT);
+		setPanel(createPanel(asset::plugin(pluginInstance, "res/Vibe.svg")));
 
 		{
 			VibeDisplay* d = createWidget<VibeDisplay>(Vec(10, 20));
@@ -422,37 +423,13 @@ struct VibeWidget : ModuleWidget {
 			if (module)
 				module->host.copyFrame(&module->frameCache);
 
-			// panel background
-			nvgBeginPath(args.vg);
-			nvgRect(args.vg, 0, 0, box.size.x, box.size.y);
-			nvgFillColor(args.vg, nvgRGB(0x1c, 0x1d, 0x20));
-			nvgFill(args.vg);
-
-			// title
-			nvgFillColor(args.vg, nvgRGB(0xe0, 0xe0, 0xe4));
-			nvgFontSize(args.vg, 15);
-			nvgTextAlign(args.vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-			nvgText(args.vg, 12, 10, "VibeFM", NULL);
-			nvgFillColor(args.vg, nvgRGB(0x80, 0x84, 0x88));
-			nvgFontSize(args.vg, 10);
-			nvgText(args.vg, 80, 10, module && module->host.ok() ? module->host.firmwareId().c_str() : "", NULL);
-
-			// static labels
-			nvgFontSize(args.vg, 9);
-			nvgTextAlign(args.vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-			nvgFillColor(args.vg, nvgRGB(0x90, 0x94, 0x98));
-			nvgText(args.vg, 22, 356, "IN", NULL);
-			nvgText(args.vg, 22, 376, "OUT", NULL);
-			nvgText(args.vg, 92, 348, "PED", NULL);
-			nvgText(args.vg, 132, 348, "MIDI", NULL);
-			nvgText(args.vg, 132, 376, "MIDI", NULL);
-			nvgText(args.vg, 206, 338, "IN", NULL);
-			nvgText(args.vg, 276, 338, "PED", NULL);
-			nvgText(args.vg, 314, 338, "GATE", NULL);
-			nvgText(args.vg, 206, 362, "OUT", NULL);
-			nvgText(args.vg, 276, 362, "CV", NULL);
-			nvgText(args.vg, 314, 362, "MIDI", NULL);
-			nvgText(args.vg, 352, 362, "OUT", NULL);
+			// loaded firmware id next to the brand (panel SVG has the rest)
+			if (module && module->host.ok()) {
+				nvgFillColor(args.vg, nvgRGB(0x80, 0x84, 0x88));
+				nvgFontSize(args.vg, 10);
+				nvgTextAlign(args.vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+				nvgText(args.vg, 175, 11, module->host.firmwareId().c_str(), NULL);
+			}
 		}
 		ModuleWidget::draw(args);
 	}
