@@ -48,9 +48,10 @@ jobs:
         run: |
           cd "$(dirname "$GITHUB_WORKSPACE")"
           case "${{ matrix.platform }}" in
-            mac-*) sdk_os="mac-x64+arm64" ;;
-            win-*) sdk_os="win-x64" ;;
-            *)     sdk_os="lin-x64" ;;
+            mac-x64)   sdk_os="mac-x64" ;;
+            mac-arm64) sdk_os="mac-arm64" ;;
+            win-*)     sdk_os="win-x64" ;;
+            *)         sdk_os="lin-x64" ;;
           esac
           wget -q -O Rack-SDK.zip "https://vcvrack.com/downloads/Rack-SDK-${{ env.RACK_SDK_VERSION }}-${sdk_os}.zip"
           unzip -q Rack-SDK.zip

@@ -6,7 +6,7 @@ RACK_DIR ?= ../Rack-SDK
 FLAGS += -Isrc -Idep -Idep/wamr/core/iwasm/include -Idep/wamr/core/iwasm/common \
 	-Idep/wamr/core/iwasm/interpreter -Idep/wamr/core/shared/utils \
 	-Idep/wamr/core/shared/mem-alloc -Idep/wamr/core/shared/platform/include \
-	-Idep/wamr/core/shared/platform/linux -Idep/wamr/core/shared/platform/common/posix
+	-I$(WAMR_PLATFORM_DIR) $(if $(ARCH_WIN),,-Idep/wamr/core/shared/platform/common/posix)
 
 CFLAGS += -std=gnu11
 
@@ -72,10 +72,17 @@ endif
 
 ifeq ($(ARCH_WIN),1)
 WAMR_ARCH_SRC := dep/wamr/core/iwasm/common/arch/invokeNative_mingw_x64.s
+WAMR_PLATFORM_DIR := dep/wamr/core/shared/platform/windows
 else ifeq ($(ARCH_ARM64),1)
 WAMR_ARCH_SRC := dep/wamr/core/iwasm/common/arch/invokeNative_aarch64.s
 else
 WAMR_ARCH_SRC := dep/wamr/core/iwasm/common/arch/invokeNative_em64.s
+endif
+
+ifeq ($(ARCH_MAC),1)
+WAMR_PLATFORM_DIR := dep/wamr/core/shared/platform/darwin
+else ifneq ($(ARCH_WIN),1)
+WAMR_PLATFORM_DIR := dep/wamr/core/shared/platform/linux
 endif
 
 WAMR_SOURCES := $(filter-out %wasm_interp_fast.c %wasm_mini_loader.c, $(wildcard dep/wamr/core/iwasm/interpreter/*.c)) \
