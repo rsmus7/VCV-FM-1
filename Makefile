@@ -117,7 +117,11 @@ SOURCES += $(filter src/%.cpp,$(wildcard src/*.cpp)) \
 $(foreach s,$(WAMR_SOURCES),$(eval build/$(s).o: CFLAGS += $(WAMR_DEFINES) -w))
 $(foreach s,$(WAMR_SOURCES),$(eval build/$(s).o: CXXFLAGS += $(WAMR_DEFINES) -w))
 
+ifeq ($(ARCH_WIN),1)
+LDFLAGS +=
+else
 LDFLAGS += -lpthread -ldl -lm
+endif
 
 DISTRIBUTABLES += res $(wildcard LICENSE*)
 
