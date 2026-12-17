@@ -10,18 +10,23 @@ FLAGS += -Isrc -Idep -Idep/wamr/core/iwasm/include -Idep/wamr/core/iwasm/common 
 
 CFLAGS += -std=gnu11
 
-ifeq ($(shell uname -m),aarch64)
+# WAMR target CPU / platform: derived from Rack's arch detection
+# (honors CROSS_COMPILE / CC, set by cross toolchains and CI)
+ifeq ($(ARCH_ARM64),1)
 WAMR_TARGET := -DBUILD_TARGET_AARCH64
-WAMR_ARCH_SRC := dep/wamr/core/iwasm/common/arch/invokeNative_aarch64.s
-else ifeq ($(shell uname -m),arm64)
-WAMR_TARGET := -DBUILD_TARGET_AARCH64
-WAMR_ARCH_SRC := dep/wamr/core/iwasm/common/arch/invokeNative_aarch64.s
 else
 WAMR_TARGET := -DBUILD_TARGET_X86_64
-WAMR_ARCH_SRC := dep/wamr/core/iwasm/common/arch/invokeNative_em64.s
 endif
 
-WAMR_DEFINES := -DBH_PLATFORM_LINUX $(WAMR_TARGET) -D_GNU_SOURCE \
+ifeq ($(ARCH_WIN),1)
+WAMR_PLATFORM := -DBH_PLATFORM_WINDOWS -DHAVE_STRUCT_TIMESPEC -D_WINSOCK_DEPRECATED_NO_WARNINGS
+else ifeq ($(ARCH_MAC),1)
+WAMR_PLATFORM := -DBH_PLATFORM_DARWIN
+else
+WAMR_PLATFORM := -DBH_PLATFORM_LINUX
+endif
+
+WAMR_DEFINES := $(WAMR_PLATFORM) $(WAMR_TARGET) -D_GNU_SOURCE \
 	-DWASM_ENABLE_INTERP=1 -DWASM_ENABLE_FAST_INTERP=0 -DWASM_ENABLE_AOT=0 \
 	-DWASM_ENABLE_JIT=0 -DWASM_ENABLE_LLVM_LIBRARY=0 \
 	-DWASM_ENABLE_LIBC_WASI=0 -DWASM_ENABLE_LIBC_BUILTIN=0 \
@@ -56,14 +61,29 @@ WAMR_DEFINES := -DBH_PLATFORM_LINUX $(WAMR_TARGET) -D_GNU_SOURCE \
 	-DBH_FREE=wasm_runtime_free -DBH_MALLOC=wasm_runtime_malloc \
 	-DWASM_ENABLE_WASM_TIME=0 -DWASM_ENABLE_WASM_CACHE=0
 
+ifeq ($(ARCH_WIN),1)
+WAMR_PLATFORM_SOURCES := $(filter-out %win_socket.c %win_file.c, $(wildcard dep/wamr/core/shared/platform/windows/*.c)) \
+	dep/wamr/core/shared/platform/windows/win_atomic.cpp
+else
+WAMR_PLATFORM_SOURCES := dep/wamr/core/shared/platform/$(if $(ARCH_MAC),darwin,linux)/platform_init.c \
+	$(filter-out %posix_clock.c %posix_file.c %posix_socket.c %posix_ipc.c, $(wildcard dep/wamr/core/shared/platform/common/posix/*.c)) \
+	dep/wamr/core/shared/platform/common/memory/mremap.c
+endif
+
+ifeq ($(ARCH_WIN),1)
+WAMR_ARCH_SRC := dep/wamr/core/iwasm/common/arch/invokeNative_mingw_x64.s
+else ifeq ($(ARCH_ARM64),1)
+WAMR_ARCH_SRC := dep/wamr/core/iwasm/common/arch/invokeNative_aarch64.s
+else
+WAMR_ARCH_SRC := dep/wamr/core/iwasm/common/arch/invokeNative_em64.s
+endif
+
 WAMR_SOURCES := $(filter-out %wasm_interp_fast.c %wasm_mini_loader.c, $(wildcard dep/wamr/core/iwasm/interpreter/*.c)) \
 	$(filter-out %wasm_application.c, $(wildcard dep/wamr/core/iwasm/common/*.c)) \
 	$(wildcard dep/wamr/core/shared/utils/*.c) \
 	$(wildcard dep/wamr/core/shared/mem-alloc/*.c) \
 	$(wildcard dep/wamr/core/shared/mem-alloc/ems/*.c) \
-	dep/wamr/core/shared/platform/linux/platform_init.c \
-	dep/wamr/core/shared/platform/common/memory/mremap.c \
-	$(filter-out %posix_clock.c %posix_file.c %posix_socket.c %posix_ipc.c, $(wildcard dep/wamr/core/shared/platform/common/posix/*.c)) \
+	$(WAMR_PLATFORM_SOURCES) \
 	$(wildcard dep/wamr/core/shared/platform/shared/*.c)
 
 MINIZ_SOURCES := dep/miniz.c dep/miniz_tinfl.c dep/miniz_tdef.c dep/miniz_zip.c
@@ -77,8 +97,9 @@ build/$(WAMR_ARCH_SRC).o: $(WAMR_ARCH_SRC)
 SOURCES += $(filter src/%.cpp,$(wildcard src/*.cpp)) \
 	$(MINIZ_SOURCES) $(WAMR_SOURCES)
 
-# WAMR is C; suppress its warnings
+# WAMR is C (plus one .cpp for Windows atomics); suppress its warnings
 $(foreach s,$(WAMR_SOURCES),$(eval build/$(s).o: CFLAGS += $(WAMR_DEFINES) -w))
+$(foreach s,$(WAMR_SOURCES),$(eval build/$(s).o: CXXFLAGS += $(WAMR_DEFINES) -w))
 
 LDFLAGS += -lpthread -ldl -lm
 

@@ -15,9 +15,19 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <time.h>
+#ifndef _WIN32
 #include <unistd.h>
+#else
+#include <direct.h>
+#endif
 
 #include "miniz.h"
+
+#ifndef _WIN32
+#define vibe_mkdir(p) mkdir((p), 0755)
+#else
+#define vibe_mkdir(p) _mkdir(p)
+#endif
 
 namespace vibe {
 
@@ -64,7 +74,7 @@ static void mkdirs(const std::string& path) {
 	for (size_t i = 0; i <= path.size(); i++) {
 		if (i == path.size() || path[i] == '/') {
 			if (!cur.empty())
-				mkdir(cur.c_str(), 0755);
+				vibe_mkdir(cur.c_str());
 			if (i < path.size())
 				cur += '/';
 		}
