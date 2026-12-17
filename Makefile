@@ -3,6 +3,9 @@
 
 RACK_DIR ?= ../Rack-SDK
 
+# Rack's ARCH_OS/ARCH_CPU detection, needed for the conditionals below
+include $(RACK_DIR)/arch.mk
+
 FLAGS += -Isrc -Idep -Idep/wamr/core/iwasm/include -Idep/wamr/core/iwasm/common \
 	-Idep/wamr/core/iwasm/interpreter -Idep/wamr/core/shared/utils \
 	-Idep/wamr/core/shared/mem-alloc -Idep/wamr/core/shared/platform/include \
@@ -95,11 +98,17 @@ WAMR_SOURCES := $(filter-out %wasm_interp_fast.c %wasm_mini_loader.c, $(wildcard
 
 MINIZ_SOURCES := dep/miniz.c dep/miniz_tinfl.c dep/miniz_tdef.c dep/miniz_zip.c
 
-# invokeNative is hand-written assembly; Rack's compile.mk has no .s rule
+# invokeNative is hand-written assembly; Rack's compile.mk has no .s rule.
+# On GNU as the #ifndef lines pass through as comments; on Apple's assembler
+# the file must be preprocessed (Darwin symbol name is _invokeNative).
 OBJECTS += build/$(WAMR_ARCH_SRC).o
 build/$(WAMR_ARCH_SRC).o: $(WAMR_ARCH_SRC)
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -c -o $@ $<
+ifeq ($(ARCH_WIN),1)
+	$(CC) $(CFLAGS) $(WAMR_DEFINES) -c -o $@ $<
+else
+	$(CC) $(CFLAGS) $(WAMR_DEFINES) -x assembler-with-cpp -c -o $@ $<
+endif
 
 SOURCES += $(filter src/%.cpp,$(wildcard src/*.cpp)) \
 	$(MINIZ_SOURCES) $(WAMR_SOURCES)
