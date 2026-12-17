@@ -1,6 +1,6 @@
 {
   "slug": "VibeFM",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "license": "GPL-3.0-or-later",
   "name": "VibeFM",
   "author": "rsmus7-audio",
@@ -14,7 +14,15 @@
       "slug": "VibeFM",
       "name": "VibeFM",
       "description": "A host for VIBE FM firmwares: load a .wasm, play it with encoders, pads and MIDI",
-      "tags": ["Synth voice", "Hardware clone", "Waveshaper", "Sequencer", "Drum", "Sampler", "Effect"],
+      "tags": [
+        "Synth voice",
+        "Hardware clone",
+        "Waveshaper",
+        "Sequencer",
+        "Drum",
+        "Sampler",
+        "Effect"
+      ],
       "manualUrl": ""
     }
   ]
