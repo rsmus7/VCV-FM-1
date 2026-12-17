@@ -1,0 +1,268 @@
+/*
+ * VibeModule.cpp
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+#include "VibeModule.hpp"
+#include "osdialog.h"
+
+namespace vibe {
+
+static const int kBtnIds[] = {
+	kBtnF1, kBtnF2, kBtnF3, kBtnF4, kBtnF5, kBtnF6,
+	kBtnShift, kBtnOctDown, kBtnOctUp, kBtnEnter,
+	kBtnK1, kBtnK2, kBtnK3, kBtnK4, kBtnK5, kBtnK6,
+	kBtnReturn, kBtnHome, kBtnLeft, kBtnMenu, kBtnRight,
+	kBtnRec, kBtnStop, kBtnPlay, kBtnDataPush,
+};
+
+static int midiLen(uint8_t st) {
+	if (st < 0x80)
+		return 0;
+	switch (st & 0xF0) {
+		case 0xC0:
+		case 0xD0: return 2;
+		default: return 3;
+	}
+}
+
+VibeModule::VibeModule() {
+	config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
+	for (int i = 0; i < kEncCount; i++)
+		configParam(ENC_1_PARAM + i, -1.f, 1.f, 0.f, string::f("Encoder %d", i + 1));
+	for (int i = 0; i < (int)LENGTHOF(kBtnIds); i++)
+		configParam(BTN_F1_PARAM + i, 0.f, 1.f, 0.f);
+	for (int i = 0; i < 16; i++)
+		configParam(PAD_1_PARAM + i, 0.f, 1.f, 0.f, string::f("Pad %d", i + 1));
+
+	configInput(INL_INPUT, "IN 1 (L)");
+	configInput(INR_INPUT, "IN 2 (R)");
+	configInput(PEDAL_INPUT, "Pedal (CV/Expr or Gate)");
+	configInput(MIDI_INPUT, "MIDI");
+	configOutput(OUTL_OUTPUT, "OUT L");
+	configOutput(OUTR_OUTPUT, "OUT R");
+	configOutput(CV_OUTPUT, "CV out");
+	configOutput(GATE_OUTPUT, "Gate out");
+	configOutput(MIDI_OUTPUT, "MIDI out");
+}
+
+VibeModule::~VibeModule() {
+	if (host.ok())
+		host.sendSaveEvent();
+}
+
+void VibeModule::ensureStoreDir() {
+	if (firmwarePath.empty())
+		return;
+	std::string id = host.firmwareId();
+	if (id.empty())
+		id = "firmware";
+	host.setStoreDir(asset::user("VibeFM/store/" + id));
+	if (!mediaFolder.empty())
+		host.mediaSetFolder(mediaFolder);
+}
+
+void VibeModule::loadFirmware(const std::string& path) {
+	if (host.ok())
+		host.sendSaveEvent();
+	std::string err;
+	if (!host.loadWasm(path, &err)) {
+		firmwarePath = "";
+		osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK, err.c_str());
+		return;
+	}
+	firmwarePath = path;
+	ensureStoreDir();
+	host.transportTempo(120.f);
+	inLen_ = outPos_ = outLen_ = 0;
+}
+
+void VibeModule::onSampleRateChange() {
+	host.reinit(APP->engine->getSampleRate());
+}
+
+void VibeModule::sendButton(int id, bool down) {
+	host.pushEvent({kEventButton, (uint8_t)id, (uint8_t)(down ? 1 : 0), {0, 0, 0}, 0.f});
+}
+
+void VibeModule::processMidi() {
+	midi::Message msg;
+	int64_t maxFrame = std::min<int64_t>(internal_ + 128, (int64_t)1 << 60);
+	while (midiInput_.tryPop(&msg, maxFrame)) {
+		if (msg.bytes.empty())
+			continue;
+		uint8_t b0 = (uint8_t)msg.bytes[0];
+		if (b0 == 0xF0) {
+			host.sysexIn(msg.bytes.data(), (int)msg.bytes.size());
+		}
+		else if (b0 == 0xFA) {
+			host.transportPlay(true);
+			transportPlaying_ = true;
+		}
+		else if (b0 == 0xFC) {
+			host.transportPlay(false);
+			transportPlaying_ = false;
+		}
+		else if (b0 >= 0xF8) {
+			// clock ticks: keep the transport playing position moving
+		}
+		else if (b0 >= 0x80) {
+			host.midiIn(msg.bytes.data(), midiLen(b0));
+		}
+	}
+}
+
+void VibeModule::flushBlock(int n) {
+	// controls are sampled once per firmware block
+	static const float kDetentScale = 8.f;
+	for (int i = 0; i < kEncCount; i++) {
+		float v = params[ENC_1_PARAM + i].getValue();
+		float d = (v - encPrev_[i]) * kDetentScale;
+		if (std::fabs(d) >= 0.02f) {
+			host.pushEvent({kEventEncoder, (uint8_t)i, 0, {0, 0, 0}, d});
+			encPrev_[i] = v;
+		}
+		else if (std::fabs(v - encPrev_[i]) >= 0.001f) {
+			encPrev_[i] = v;
+		}
+	}
+
+	uint16_t state = 0;
+	for (int i = 0; i < (int)LENGTHOF(kBtnIds); i++)
+		if (params[BTN_F1_PARAM + i].getValue() > 0.5f)
+			state |= 1 << i;
+	uint16_t changed = state ^ buttonState_;
+	if (changed) {
+		for (int i = 0; i < (int)LENGTHOF(kBtnIds); i++)
+			if (changed & (1 << i))
+				sendButton(kBtnIds[i], (state >> i) & 1);
+		buttonState_ = state;
+	}
+
+	uint16_t pads = 0;
+	for (int i = 0; i < 16; i++)
+		if (params[PAD_1_PARAM + i].getValue() > 0.5f)
+			pads |= 1 << i;
+	uint16_t padChanged = pads ^ padState_;
+	if (padChanged) {
+		for (int i = 0; i < 16; i++) {
+			if (padChanged & (1 << i)) {
+				bool down = (pads >> i) & 1;
+				host.pushEvent({kEventPad, (uint8_t)i, (uint8_t)(down ? 1 : 0), {0, 0, 0}, down ? 1.f : 0.f});
+			}
+		}
+		padState_ = pads;
+	}
+
+	if (params[BTN_PLAY_PARAM].getValue() > 0.5f && !transportPlaying_) {
+		host.transportPlay(true);
+		transportPlaying_ = true;
+	}
+	if (params[BTN_STOP_PARAM].getValue() > 0.5f && transportPlaying_) {
+		host.transportPlay(false);
+		transportPlaying_ = false;
+	}
+
+	if (host.wantsMenu())
+		menuRequest_.store(true, std::memory_order_release);
+	if (host.wantsRestart() && !firmwarePath.empty()) {
+		std::string p = firmwarePath;
+		loadFirmware(p);
+	}
+
+	processMidi();
+
+	// pedal: gate (0/10 V) or expression CV (0..10 V)
+	if (inputs[PEDAL_INPUT].isConnected() && host.ok()) {
+		float v = inputs[PEDAL_INPUT].getVoltage();
+		if (v < 0.1f) {
+			if (cvPedalSent_) {
+				host.pushEvent({kEventPedal, 0, 0, {0, 0, 0}, 0.f});   // switch up
+				host.pushEvent({kEventPedal, 1, 0, {0, 0, 0}, 0.f});   // expr 0
+				cvPedalSent_ = false;
+			}
+		}
+		else if (v > 9.f) {
+			if (!cvPedalSent_) {
+				host.pushEvent({kEventPedal, 0, 1, {0, 0, 0}, 0.f});
+				cvPedalSent_ = true;
+			}
+		}
+		else {
+			host.pushEvent({kEventPedal, 1, 1, {0, 0, 0}, v / 10.f});
+		}
+	}
+
+	if (!host.ok()) {
+		for (int i = 0; i < n; i++) {
+			outAccL_[i] = 0.f;
+			outAccR_[i] = 0.f;
+		}
+		outLen_ = n;
+		outPos_ = 0;
+		return;
+	}
+
+	bool anyIn = inputs[INL_INPUT].isConnected() || inputs[INR_INPUT].isConnected();
+	host.processBlock(anyIn ? inAccL_ : nullptr, anyIn ? inAccR_ : nullptr, outAccL_, outAccR_, n);
+	outLen_ = n;
+	outPos_ = 0;
+
+	// rear panel CV/gate out
+	float cvOut = 0.f, gateOut = 0.f;
+	if (host.readRear(&cvOut, &gateOut)) {
+		outputs[CV_OUTPUT].setVoltage(cvOut * 10.f);
+		outputs[GATE_OUTPUT].setVoltage(gateOut > 0.5f ? 10.f : 0.f);
+	}
+
+	// MIDI out
+	auto out = host.drainMidiOut();
+	for (size_t i = 0; i < out.size();) {
+		int len = midiLen(out[i]);
+		if (len == 0)
+			len = (int)std::min<size_t>(3, out.size() - i);
+		rack::midi::Message m;
+		m.bytes.assign(out.begin() + i, out.begin() + i + len);
+		midiOutput_.sendMessage(m);
+		i += len;
+	}
+}
+
+void VibeModule::process(const ProcessArgs& args) {
+	// batch one sample in, one sample out (128-frame blocks run the firmware)
+	inAccL_[inLen_] = inputs[INL_INPUT].getVoltage();
+	inAccR_[inLen_] = inputs[INR_INPUT].isConnected() ? inputs[INR_INPUT].getVoltage() : inAccL_[inLen_];
+	inLen_++;
+	if (inLen_ >= kBlock) {
+		// flushBlock reads the accumulated inputs itself
+		flushBlock(kBlock);
+		inLen_ = 0;
+	}
+
+	float l = outPos_ < outLen_ ? outAccL_[outPos_] : 0.f;
+	float r = outPos_ < outLen_ ? outAccR_[outPos_] : 0.f;
+	if (outPos_ < outLen_)
+		outPos_++;
+	outputs[OUTL_OUTPUT].setVoltage(l);
+	outputs[OUTR_OUTPUT].setVoltage(r);
+}
+
+json_t* VibeModule::dataToJson() {
+	json_t* root = json_object();
+	json_object_set_new(root, "firmwarePath", json_string(firmwarePath.c_str()));
+	json_object_set_new(root, "mediaFolder", json_string(mediaFolder.c_str()));
+	return root;
+}
+
+void VibeModule::dataFromJson(json_t* root) {
+	json_t* mf = json_object_get(root, "mediaFolder");
+	if (mf && json_is_string(mf))
+		mediaFolder = json_string_value(mf);
+	json_t* fw = json_object_get(root, "firmwarePath");
+	if (fw && json_is_string(fw)) {
+		std::string p = json_string_value(fw);
+		if (!p.empty() && rack::system::isFile(p))
+			loadFirmware(p);
+	}
+}
+
+} // namespace vibe

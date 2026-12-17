@@ -1,0 +1,86 @@
+/*
+ * VibeModule – the VCV Rack module around one VibeHost.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+#pragma once
+#include "VibePlugin.hpp"
+#include "VibeHost.hpp"
+#include <atomic>
+
+namespace vibe {
+
+class VibeModule : public Module {
+public:
+	VibeModule();
+	~VibeModule() override;
+
+	enum ParamIds {
+		ENC_1_PARAM, ENC_2_PARAM, ENC_3_PARAM, ENC_4_PARAM,
+		ENC_A_PARAM, ENC_B_PARAM, ENC_DATA_PARAM,
+		BTN_F1_PARAM, BTN_F2_PARAM, BTN_F3_PARAM, BTN_F4_PARAM, BTN_F5_PARAM, BTN_F6_PARAM,
+		BTN_SHIFT_PARAM, BTN_OCTDOWN_PARAM, BTN_OCTUP_PARAM, BTN_ENTER_PARAM,
+		BTN_K1_PARAM, BTN_K2_PARAM, BTN_K3_PARAM, BTN_K4_PARAM, BTN_K5_PARAM, BTN_K6_PARAM,
+		BTN_RETURN_PARAM, BTN_HOME_PARAM, BTN_LEFT_PARAM, BTN_MENU_PARAM, BTN_RIGHT_PARAM,
+		BTN_REC_PARAM, BTN_STOP_PARAM, BTN_PLAY_PARAM, BTN_DATAPUSH_PARAM,
+		PAD_1_PARAM,   // pads 1..16 contiguous
+		NUM_PARAMS
+	};
+	enum InputIds {
+		INL_INPUT, INR_INPUT,
+		PEDAL_INPUT,
+		MIDI_INPUT,
+		NUM_INPUTS
+	};
+	enum OutputIds {
+		OUTL_OUTPUT, OUTR_OUTPUT,
+		CV_OUTPUT, GATE_OUTPUT,
+		MIDI_OUTPUT,
+		NUM_OUTPUTS
+	};
+	enum LightIds { NUM_LIGHTS };
+
+	Host host;
+	std::atomic<bool> menuRequest_{false};
+	Frame frameCache;   // latest draw snapshot, for the widgets
+
+	std::string firmwarePath;
+
+	void process(const ProcessArgs& args) override;
+	void onSampleRateChange() override;
+
+	json_t* dataToJson() override;
+	void dataFromJson(json_t* root) override;
+
+	void loadFirmware(const std::string& path);
+	void ensureStoreDir();
+	void setMediaFolder(const std::string& dir) {
+		mediaFolder = dir;
+		if (host.ok())
+			host.mediaSetFolder(dir);
+	}
+	std::string getMediaFolder() const { return mediaFolder; }
+
+private:
+	void sendButton(int id, bool down);
+	void flushBlock(int n);
+	void processMidi();
+
+	std::string mediaFolder;
+	uint16_t padState_ = 0;
+	uint16_t buttonState_ = 0;
+	float encPrev_[kEncCount] = {0.f};
+
+	// sample batching (the firmware runs in 128-frame blocks)
+	static constexpr int kBlock = 128;
+	float inAccL_[kBlock], inAccR_[kBlock];
+	float outAccL_[kBlock], outAccR_[kBlock];
+	int inLen_ = 0, outPos_ = 0, outLen_ = 0;
+	int64_t internal_ = 0;
+
+	rack::midi::InputQueue midiInput_;
+	rack::midi::Output midiOutput_;
+	bool transportPlaying_ = false;
+	bool cvPedalSent_ = false;
+};
+
+} // namespace vibe

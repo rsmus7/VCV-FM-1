@@ -1,0 +1,20 @@
+{
+  "slug": "VibeFM",
+  "version": "0.1.0",
+  "license": "GPL-3.0-or-later",
+  "name": "VibeFM",
+  "author": "VibeFM contributors",
+  "description": "Run VIBE FM / M-VAVE FM-1 firmwares (WebAssembly) as a VCV Rack module",
+  "pluginUrl": "",
+  "sourceUrl": "",
+  "manualUrl": "",
+  "modules": [
+    {
+      "slug": "Vibe",
+      "name": "Vibe",
+      "description": "A host for VIBE FM firmwares: load a .wasm, play it with encoders, pads and MIDI",
+      "tags": ["Synth voice", "Hardware clone", "Waveshaper", "Sequencer", "Drum", "Sampler", "Effect"],
+      "manualUrl": ""
+    }
+  ]
+}

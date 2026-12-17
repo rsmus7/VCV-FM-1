@@ -1,0 +1,4 @@
+build/
+plugin.so
+*.d
+tests/harness
