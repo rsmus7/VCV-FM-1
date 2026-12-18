@@ -475,4 +475,4 @@ struct VibeWidget : ModuleWidget {
 
 } // namespace vibe
 
-Model* modelVibe = createModel<vibe::VibeModule, vibe::VibeWidget>("Vibe");
+Model* modelVibe = createModel<vibe::VibeModule, vibe::VibeWidget>("VibeFM");
