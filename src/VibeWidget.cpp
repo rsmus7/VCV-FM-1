@@ -369,7 +369,7 @@ struct VibeKey : ParamWidget {
 					label = lab;
 			}
 			nvgFillColor(args.vg, pressed ? nvgRGB(0x10, 0x10, 0x10) : nvgRGB(0xc8, 0xc8, 0xcc));
-			nvgFontSize(args.vg, box.size.x >= 40 ? 10 : 7);
+			nvgFontSize(args.vg, box.size.x >= 40 ? 10 : 8);
 			nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 			nvgText(args.vg, box.size.x / 2, box.size.y / 2 + 0.5f, label, NULL);
 		}
@@ -594,17 +594,19 @@ struct VibeWidget : ModuleWidget {
 			}
 		}
 
-		// jacks: inputs left column, outputs right column
-		addInput(createInputCentered<PJ301MPort>(Vec(452, 254), m, VibeModule::INL_INPUT));
-		addInput(createInputCentered<PJ301MPort>(Vec(452, 278), m, VibeModule::INR_INPUT));
-		addInput(createInputCentered<PJ301MPort>(Vec(452, 302), m, VibeModule::PEDAL_INPUT));
-		addInput(createInputCentered<PJ301MPort>(Vec(452, 326), m, VibeModule::SYNC_INPUT));
-		addInput(createInputCentered<PJ301MPort>(Vec(452, 350), m, VibeModule::MIDI_INPUT));
-		addOutput(createOutputCentered<PJ301MPort>(Vec(528, 254), m, VibeModule::OUTL_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(Vec(528, 278), m, VibeModule::OUTR_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(Vec(528, 302), m, VibeModule::CV_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(Vec(528, 326), m, VibeModule::GATE_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(Vec(528, 350), m, VibeModule::MIDI_OUTPUT));
+		// jacks: inputs left column, V/OCT + gate middle, outputs right column
+		addInput(createInputCentered<PJ301MPort>(Vec(430, 254), m, VibeModule::INL_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(430, 278), m, VibeModule::INR_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(430, 302), m, VibeModule::PEDAL_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(430, 326), m, VibeModule::SYNC_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(430, 350), m, VibeModule::MIDI_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(478, 254), m, VibeModule::VOCT_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(478, 278), m, VibeModule::GATE_INPUT));
+		addOutput(createOutputCentered<PJ301MPort>(Vec(526, 254), m, VibeModule::OUTL_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(Vec(526, 278), m, VibeModule::OUTR_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(Vec(526, 302), m, VibeModule::CV_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(Vec(526, 326), m, VibeModule::GATE_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(Vec(526, 350), m, VibeModule::MIDI_OUTPUT));
 	}
 
 	void draw(const DrawArgs& args) override {
@@ -625,28 +627,81 @@ struct VibeWidget : ModuleWidget {
 		if (module && module->host.ok())
 			nvgText(args.vg, 130, 15, module->host.firmwareId().c_str(), NULL);
 
-		// encoder labels
-		nvgFillColor(args.vg, nvgRGB(0x90, 0x94, 0x98));
+		// encoder labels: the firmware's Link names (SDK 24) when it says them,
+		// otherwise the static hardware names
+		bool hasLink = false;
+		char page[21] = {0};
+		char encNames[kEncCount][13] = {{0}};
+		char encValues[kEncCount][13] = {{0}};
+		if (module && module->host.ok()) {
+			const Frame& f = module->frameCache;
+			memcpy(page, f.linkPage, 20);
+			for (int i = 0; i < kEncCount; i++) {
+				memcpy(encNames[i], f.linkName[i], 12);
+				memcpy(encValues[i], f.linkValue[i], 12);
+				if (encNames[i][0])
+					hasLink = true;
+			}
+		}
+
+		if (page[0]) {
+			nvgFillColor(args.vg, nvgRGB(0x6e, 0xe7, 0xa8));
+			nvgFontSize(args.vg, 9);
+			nvgTextAlign(args.vg, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
+			nvgText(args.vg, 446, 23, page, NULL);
+		}
+
 		nvgFontSize(args.vg, 9);
-		nvgTextAlign(args.vg, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
-		const char* encNames[4] = {"E1", "E2", "E3", "E4"};
-		for (int i = 0; i < 4; i++)
-			nvgText(args.vg, 440, 45 + i * 45, encNames[i], NULL);
+		nvgTextAlign(args.vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+		static const char* kStaticE[4] = {"E1", "E2", "E3", "E4"};
+		for (int i = 0; i < 4; i++) {
+			float y = 45 + i * 45;
+			if (hasLink && encNames[i][0]) {
+				nvgFillColor(args.vg, nvgRGB(0xb8, 0xbc, 0xc0));
+				nvgText(args.vg, 494, y - 8, encNames[i], NULL);
+				nvgFillColor(args.vg, nvgRGB(0x6e, 0xe7, 0xa8));
+				nvgText(args.vg, 494, y + 9, encValues[i], NULL);
+			}
+			else {
+				nvgFillColor(args.vg, nvgRGB(0x90, 0x94, 0x98));
+				nvgTextAlign(args.vg, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
+				nvgText(args.vg, 440, y, kStaticE[i], NULL);
+				nvgTextAlign(args.vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+			}
+		}
 		nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-		nvgText(args.vg, 436, 199, "A", NULL);
-		nvgText(args.vg, 486, 199, "B", NULL);
-		nvgText(args.vg, 536, 199, "DATA", NULL);
+		static const float abx[3] = {436.f, 486.f, 536.f};
+		static const char* kStaticABD[3] = {"A", "B", "DATA"};
+		for (int i = 0; i < 3; i++) {
+			if (hasLink && encNames[4 + i][0]) {
+				char line[24];
+				snprintf(line, sizeof line, "%.10s %.5s", encNames[4 + i], encValues[4 + i]);
+				nvgFillColor(args.vg, nvgRGB(0xb8, 0xbc, 0xc0));
+				nvgFontSize(args.vg, 8);
+				nvgText(args.vg, abx[i], 197, line, NULL);
+			}
+			else {
+				nvgFillColor(args.vg, nvgRGB(0x90, 0x94, 0x98));
+				nvgFontSize(args.vg, 9);
+				nvgText(args.vg, abx[i], 199, kStaticABD[i], NULL);
+			}
+		}
 
 		// jack labels
+		nvgFillColor(args.vg, nvgRGB(0x90, 0x94, 0x98));
 		nvgFontSize(args.vg, 8);
 		nvgTextAlign(args.vg, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
 		const char* inNames[5] = {"IN L", "IN R", "PEDAL", "SYNC", "MIDI IN"};
 		for (int i = 0; i < 5; i++)
-			nvgText(args.vg, 438, 254 + i * 24, inNames[i], NULL);
+			nvgText(args.vg, 414, 254 + i * 24, inNames[i], NULL);
+		nvgFontSize(args.vg, 7);
+		nvgText(args.vg, 462, 254, "V/OCT", NULL);
+		nvgText(args.vg, 462, 278, "GATE", NULL);
+		nvgFontSize(args.vg, 8);
 		nvgTextAlign(args.vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
 		const char* outNames[5] = {"OUT L", "OUT R", "CV", "GATE", "MIDI OUT"};
 		for (int i = 0; i < 5; i++)
-			nvgText(args.vg, 542, 254 + i * 24, outNames[i], NULL);
+			nvgText(args.vg, 540, 254 + i * 24, outNames[i], NULL);
 	}
 
 	void drawLayer(const DrawArgs& args, int layer) override {

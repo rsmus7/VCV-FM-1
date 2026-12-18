@@ -96,6 +96,9 @@ struct Frame {
 	uint16_t fb[kDisplayW * kDisplayH];
 	uint8_t leds[384];   // pad_rgb[16] pad_lvl[16] btn_rgb[25] btn_lvl[25] ring[7] ring_bipolar[7]
 	uint8_t labels[kBtnCount][8];
+	char linkPage[20];   // SDK 24 Link: what the page and the encoders are now
+	char linkName[kEncCount][12];
+	char linkValue[kEncCount][12];
 	bool valid = false;
 };
 
@@ -130,6 +133,9 @@ public:
 
 	// rear panel (SDK 2): firmware's CV/gate out; returns false if absent
 	bool readRear(float* cvOut, float* gateOut);
+
+	// rear panel CV in (SDK 2): -5..+5 V, 1 V/oct; the firmware reads it with vibe_cv_in()
+	void setCvIn(float volts);
 
 	// re-run vibe_wasm_init after a sample-rate change
 	void reinit(float sampleRate);
@@ -179,6 +185,7 @@ private:
 	std::string storeDir_;
 	std::string mediaDir_;
 	bool playing_ = false;
+	std::atomic<float> cvIn_{0.f};   // rear panel CV in, written by the module thread
 	std::atomic<bool> wantMenu_{false};
 	std::atomic<bool> wantRestart_{false};
 	bool mediaSourcesSent_ = false;

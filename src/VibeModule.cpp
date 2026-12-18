@@ -5,6 +5,8 @@
 #include "VibeModule.hpp"
 #include "osdialog.h"
 
+#include <cmath>
+
 namespace vibe {
 
 static const int kBtnIds[] = {
@@ -39,6 +41,8 @@ VibeModule::VibeModule() {
 	configInput(PEDAL_INPUT, "Pedal (CV/Expr or Gate)");
 	configInput(MIDI_INPUT, "MIDI");
 	configInput(SYNC_INPUT, "Clock / Sync");
+	configInput(VOCT_INPUT, "V/OCT (1 V/oct to the firmware's CV in)");
+	configInput(GATE_INPUT, "Gate (note on/off to the firmware)");
 	configOutput(OUTL_OUTPUT, "OUT L");
 	configOutput(OUTR_OUTPUT, "OUT R");
 	configOutput(CV_OUTPUT, "CV out");
@@ -205,6 +209,7 @@ void VibeModule::flushBlock(int n) {
 	}
 
 	bool anyIn = inputs[INL_INPUT].isConnected() || inputs[INR_INPUT].isConnected();
+	host.setCvIn(inputs[VOCT_INPUT].getVoltage());
 	host.processBlock(anyIn ? inAccL_ : nullptr, anyIn ? inAccR_ : nullptr, outAccL_, outAccR_, n);
 	outLen_ = n;
 	outPos_ = 0;
@@ -243,6 +248,36 @@ void VibeModule::process(const ProcessArgs& args) {
 			}
 		}
 		syncSeconds_ = 0.f;
+	}
+
+	// gate input: a rising edge plays the note from V/OCT (as MIDI, so the
+	// firmware sees it like a note from a keyboard), the falling edge stops it
+	if (inputs[GATE_INPUT].isConnected()) {
+		float g = inputs[GATE_INPUT].getVoltage();
+		if (!gateOn_) {
+			if (g >= 1.f) {
+				float v = inputs[VOCT_INPUT].getVoltage();
+				int note = (int)std::lround(v * 12.f) + 60;
+				if (note < 0)
+					note = 0;
+				if (note > 127)
+					note = 127;
+				gateNote_ = note;
+				uint8_t m[3] = {0x90, (uint8_t)note, 100};
+				host.midiIn(m, 3);
+				gateOn_ = true;
+			}
+		}
+		else if (g <= 0.5f) {
+			uint8_t m[3] = {0x80, (uint8_t)gateNote_, 0};
+			host.midiIn(m, 3);
+			gateOn_ = false;
+		}
+	}
+	else if (gateOn_) {
+		uint8_t m[3] = {0x80, (uint8_t)gateNote_, 0};
+		host.midiIn(m, 3);
+		gateOn_ = false;
 	}
 
 	// batch one sample in, one sample out (128-frame blocks run the firmware)

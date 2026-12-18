@@ -33,6 +33,8 @@ public:
 		PEDAL_INPUT,
 		MIDI_INPUT,
 		SYNC_INPUT,
+		VOCT_INPUT,
+		GATE_INPUT,
 		NUM_INPUTS
 	};
 	enum OutputIds {
@@ -101,6 +103,8 @@ private:
 	rack::midi::Output midiOutput_;
 	bool transportPlaying_ = false;
 	bool cvPedalSent_ = false;
+	bool gateOn_ = false;   // GATE_INPUT hysteresis state
+	int gateNote_ = -1;     // MIDI note sent on the last gate rising edge
 };
 
 } // namespace vibe

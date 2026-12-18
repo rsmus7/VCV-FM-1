@@ -179,6 +179,7 @@ struct Host::Impl {
 	wasm_function_inst_t fDraw = nullptr;
 	wasm_function_inst_t fLeds = nullptr;
 	wasm_function_inst_t fLabels = nullptr;
+	wasm_function_inst_t fLink = nullptr;
 	wasm_function_inst_t fParamCount = nullptr;
 	wasm_function_inst_t fParamInfo = nullptr;
 	wasm_function_inst_t fParamValue = nullptr;
@@ -648,6 +649,7 @@ bool Host::loadWasm(const std::string& path, std::string* error) {
 	impl->fDraw = lookup("vibe_wasm_draw");
 	impl->fLeds = lookup("vibe_wasm_leds");
 	impl->fLabels = lookup("vibe_wasm_labels");
+	impl->fLink = lookup("vibe_wasm_link");
 	impl->fParamCount = lookup("vibe_wasm_param_count");
 	impl->fParamInfo = lookup("vibe_wasm_param_info");
 	impl->fParamValue = lookup("vibe_wasm_param_value");
@@ -870,6 +872,12 @@ void Host::processBlock(const float* inL, const float* inR, float* outL, float* 
 	float* io = impl->io();
 	if (!io)
 		return;
+	// rear panel CV in (vibe_rear: cv_out @0, gate_out @4, cv_in @8)
+	if (impl->rearBuf) {
+		float* rear = (float*)wasm_runtime_addr_app_to_native(impl->inst, impl->rearBuf);
+		if (rear)
+			rear[2] = cvIn_.load(std::memory_order_relaxed);
+	}
 	int hasInput = 0;
 	if (inL) {
 		for (int i = 0; i < n; i++)
@@ -944,6 +952,9 @@ void Host::drawSnapshot() {
 	if (!fbm)
 		return;
 	Frame f;
+	memset(f.linkPage, 0, sizeof f.linkPage);
+	memset(f.linkName, 0, sizeof f.linkName);
+	memset(f.linkValue, 0, sizeof f.linkValue);
 	memcpy(f.fb, fbm, kDisplayW * kDisplayH * 2);
 	uint32 leds = callP(impl->fLeds);
 	if (leds) {
@@ -957,6 +968,15 @@ void Host::drawSnapshot() {
 			uint8_t* lbp = (uint8_t*)wasm_runtime_addr_app_to_native(impl->inst, lb);
 			if (lbp)
 				memcpy(f.labels, lbp, kBtnCount * 8);
+		}
+	}
+	// SDK 24 Link: serial @0, page[20] @4, name[7][12] @24, value[7][12] @108
+	if (impl->fLink) {
+		uint32 lk = callP(impl->fLink);
+		if (lk) {
+			uint8_t* lkp = (uint8_t*)wasm_runtime_addr_app_to_native(impl->inst, lk);
+			if (lkp)
+				memcpy(f.linkPage, lkp + 4, 20 + kEncCount * 12 + kEncCount * 12);
 		}
 	}
 	f.valid = true;
@@ -1047,6 +1067,14 @@ bool Host::readRear(float* cvOut, float* gateOut) {
 	if (cvOut) *cvOut = rear[0];
 	if (gateOut) *gateOut = rear[1];
 	return true;
+}
+
+void Host::setCvIn(float volts) {
+	if (volts < -5.f)
+		volts = -5.f;
+	if (volts > 5.f)
+		volts = 5.f;
+	cvIn_.store(volts, std::memory_order_relaxed);
 }
 
 void Host::reinit(float sampleRate) {
