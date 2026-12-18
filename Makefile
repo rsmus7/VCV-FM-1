@@ -6,10 +6,10 @@ RACK_DIR ?= ../Rack-SDK
 # Rack's ARCH_OS/ARCH_CPU detection, needed for the conditionals below
 include $(RACK_DIR)/arch.mk
 
-FLAGS += -Isrc -Idep -Idep/wamr/core/iwasm/include -Idep/wamr/core/iwasm/common \
-	-Idep/wamr/core/iwasm/interpreter -Idep/wamr/core/shared/utils \
-	-Idep/wamr/core/shared/mem-alloc -Idep/wamr/core/shared/platform/include \
-	-I$(WAMR_PLATFORM_DIR) $(if $(ARCH_WIN),,-Idep/wamr/core/shared/platform/common/posix)
+FLAGS += -Isrc -Ivendor -Ivendor/wamr/core/iwasm/include -Ivendor/wamr/core/iwasm/common \
+	-Ivendor/wamr/core/iwasm/interpreter -Ivendor/wamr/core/shared/utils \
+	-Ivendor/wamr/core/shared/mem-alloc -Ivendor/wamr/core/shared/platform/include \
+	-I$(WAMR_PLATFORM_DIR) $(if $(ARCH_WIN),,-Ivendor/wamr/core/shared/platform/common/posix)
 
 CFLAGS += -std=gnu11
 
@@ -65,39 +65,39 @@ WAMR_DEFINES := $(WAMR_PLATFORM) $(WAMR_TARGET) -D_GNU_SOURCE \
 	-DWASM_ENABLE_WASM_TIME=0 -DWASM_ENABLE_WASM_CACHE=0
 
 ifeq ($(ARCH_WIN),1)
-WAMR_PLATFORM_SOURCES := $(filter-out %win_file.c, $(wildcard dep/wamr/core/shared/platform/windows/*.c)) \
-	dep/wamr/core/shared/platform/windows/win_atomic.cpp \
-	dep/wamr/core/shared/platform/common/memory/mremap.c
+WAMR_PLATFORM_SOURCES := $(filter-out %win_file.c, $(wildcard vendor/wamr/core/shared/platform/windows/*.c)) \
+	vendor/wamr/core/shared/platform/windows/win_atomic.cpp \
+	vendor/wamr/core/shared/platform/common/memory/mremap.c
 else
-WAMR_PLATFORM_SOURCES := dep/wamr/core/shared/platform/$(if $(ARCH_MAC),darwin,linux)/platform_init.c \
-	$(filter-out %posix_clock.c %posix_file.c %posix_socket.c %posix_ipc.c, $(wildcard dep/wamr/core/shared/platform/common/posix/*.c)) \
-	dep/wamr/core/shared/platform/common/memory/mremap.c
+WAMR_PLATFORM_SOURCES := vendor/wamr/core/shared/platform/$(if $(ARCH_MAC),darwin,linux)/platform_init.c \
+	$(filter-out %posix_clock.c %posix_file.c %posix_socket.c %posix_ipc.c, $(wildcard vendor/wamr/core/shared/platform/common/posix/*.c)) \
+	vendor/wamr/core/shared/platform/common/memory/mremap.c
 endif
 
 ifeq ($(ARCH_WIN),1)
-WAMR_ARCH_SRC := dep/wamr/core/iwasm/common/arch/invokeNative_mingw_x64.s
-WAMR_PLATFORM_DIR := dep/wamr/core/shared/platform/windows
+WAMR_ARCH_SRC := vendor/wamr/core/iwasm/common/arch/invokeNative_mingw_x64.s
+WAMR_PLATFORM_DIR := vendor/wamr/core/shared/platform/windows
 else ifeq ($(ARCH_ARM64),1)
-WAMR_ARCH_SRC := dep/wamr/core/iwasm/common/arch/invokeNative_aarch64.s
+WAMR_ARCH_SRC := vendor/wamr/core/iwasm/common/arch/invokeNative_aarch64.s
 else
-WAMR_ARCH_SRC := dep/wamr/core/iwasm/common/arch/invokeNative_em64.s
+WAMR_ARCH_SRC := vendor/wamr/core/iwasm/common/arch/invokeNative_em64.s
 endif
 
 ifeq ($(ARCH_MAC),1)
-WAMR_PLATFORM_DIR := dep/wamr/core/shared/platform/darwin
+WAMR_PLATFORM_DIR := vendor/wamr/core/shared/platform/darwin
 else ifneq ($(ARCH_WIN),1)
-WAMR_PLATFORM_DIR := dep/wamr/core/shared/platform/linux
+WAMR_PLATFORM_DIR := vendor/wamr/core/shared/platform/linux
 endif
 
-WAMR_SOURCES := $(filter-out %wasm_interp_fast.c %wasm_mini_loader.c, $(wildcard dep/wamr/core/iwasm/interpreter/*.c)) \
-	$(filter-out %wasm_application.c, $(wildcard dep/wamr/core/iwasm/common/*.c)) \
-	$(wildcard dep/wamr/core/shared/utils/*.c) \
-	$(wildcard dep/wamr/core/shared/mem-alloc/*.c) \
-	$(wildcard dep/wamr/core/shared/mem-alloc/ems/*.c) \
+WAMR_SOURCES := $(filter-out %wasm_interp_fast.c %wasm_mini_loader.c, $(wildcard vendor/wamr/core/iwasm/interpreter/*.c)) \
+	$(filter-out %wasm_application.c, $(wildcard vendor/wamr/core/iwasm/common/*.c)) \
+	$(wildcard vendor/wamr/core/shared/utils/*.c) \
+	$(wildcard vendor/wamr/core/shared/mem-alloc/*.c) \
+	$(wildcard vendor/wamr/core/shared/mem-alloc/ems/*.c) \
 	$(WAMR_PLATFORM_SOURCES) \
-	$(wildcard dep/wamr/core/shared/platform/shared/*.c)
+	$(wildcard vendor/wamr/core/shared/platform/shared/*.c)
 
-MINIZ_SOURCES := dep/miniz.c dep/miniz_tinfl.c dep/miniz_tdef.c dep/miniz_zip.c
+MINIZ_SOURCES := vendor/miniz.c vendor/miniz_tinfl.c vendor/miniz_tdef.c vendor/miniz_zip.c
 
 # invokeNative is hand-written assembly; Rack's compile.mk has no .s rule.
 # On GNU as the #ifndef lines pass through as comments; on Apple's assembler
