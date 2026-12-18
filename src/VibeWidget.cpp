@@ -40,7 +40,7 @@ struct VibeDisplay : OpaqueWidget {
 	}
 
 	~VibeDisplay() override {
-		if (nvgImg >= 0)
+		if (nvgImg >= 0 && APP && APP->window)
 			nvgDeleteImage(APP->window->vg, nvgImg);
 	}
 
@@ -206,7 +206,7 @@ struct VibeEncoder : ParamWidget {
 	}
 
 	void drawLayer(const DrawArgs& args, int layer) override {
-		if (layer != 1) {
+		if (layer != 1 || !module) {
 			ParamWidget::drawLayer(args, layer);
 			return;
 		}
@@ -322,7 +322,7 @@ struct VibeKey : ParamWidget {
 	}
 
 	void drawLayer(const DrawArgs& args, int layer) override {
-		if (layer != 1) {
+		if (layer != 1 || !module) {
 			ParamWidget::drawLayer(args, layer);
 			return;
 		}
@@ -469,7 +469,7 @@ struct VibeKeyboard : OpaqueWidget {
 	}
 
 	void drawLayer(const DrawArgs& args, int layer) override {
-		if (layer != 1) {
+		if (layer != 1 || !module) {
 			OpaqueWidget::drawLayer(args, layer);
 			return;
 		}
@@ -651,7 +651,9 @@ struct VibeWidget : ModuleWidget {
 
 	void drawLayer(const DrawArgs& args, int layer) override {
 		ModuleWidget::drawLayer(args, layer);
-		if (layer == 1)
+		// Draw labels only for a real module; the browser preview (module == NULL)
+		// must not run any custom drawing code.
+		if (layer == 1 && module)
 			drawLabels(args);
 	}
 
