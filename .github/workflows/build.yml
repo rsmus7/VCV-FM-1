@@ -57,7 +57,7 @@ jobs:
           fi
           make -j3 dist
 
-      - name: Build plugin (toolchain container: lin-x64 / win-x64)
+      - name: "Build plugin (toolchain container: lin-x64 / win-x64)"
         if: matrix.container
         run: |
           cd ${{ env.RACK_PLUGIN_TOOLCHAIN_DIR }}
