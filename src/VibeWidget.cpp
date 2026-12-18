@@ -131,6 +131,9 @@ struct VibeEncoder : ParamWidget {
 	int encId = 0;
 	float angle = 0.f;
 	float acc = 0.f;
+	bool held = false;
+	bool pushSent = false;
+	float dragDist = 0.f;
 
 	VibeEncoder() {
 		box.size = Vec(34, 34);
@@ -151,12 +154,40 @@ struct VibeEncoder : ParamWidget {
 		}
 	}
 
+	void onButton(const ButtonEvent& e) override {
+		if (e.button == GLFW_MOUSE_BUTTON_LEFT && module) {
+			if (e.action == GLFW_PRESS) {
+				held = true;
+				dragDist = 0.f;
+				pushSent = true;
+				module->sendEncoderPush(encId, true);
+				e.consume(this);
+				return;
+			}
+			else if (e.action == GLFW_RELEASE) {
+				if (held && pushSent)
+					module->sendEncoderPush(encId, false);
+				pushSent = false;
+				held = false;
+				e.consume(this);
+				return;
+			}
+		}
+		ParamWidget::onButton(e);
+	}
+
 	void onDragStart(const DragStartEvent& e) override {
 		acc = 0;
 		ParamWidget::onDragStart(e);
 	}
 
 	void onDragMove(const DragMoveEvent& e) override {
+		dragDist += std::fabs(e.mouseDelta.x) + std::fabs(e.mouseDelta.y);
+		if (pushSent && dragDist > 2.f) {
+			if (module)
+				module->sendEncoderPush(encId, false);
+			pushSent = false;
+		}
 		acc += -e.mouseDelta.y * 0.04f;
 		emitDetents();
 		e.consume(this);
@@ -346,6 +377,151 @@ struct VibeKey : ParamWidget {
 };
 
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Keyboard: the VIBE FM's 25 keys (VIBE_EV_KEY, id 0 = lowest C)
+// ---------------------------------------------------------------------------
+
+static const char* kWhiteNames[7] = {"C", "D", "E", "F", "G", "A", "B"};
+
+struct VibeKeyboard : OpaqueWidget {
+	VibeModule* module = nullptr;
+	int heldKey = -1;
+	Vec mousePos;
+
+	VibeKeyboard() {
+		box.size = Vec(390, 30);
+	}
+
+	static bool isBlack(int s) {
+		int p = s % 12;
+		return p == 1 || p == 3 || p == 6 || p == 8 || p == 10;
+	}
+
+	// geometry: white key w = 26; black key w = 18, centered on the border
+	static Vec keyBox(int s) {
+		int wi = 0;
+		for (int i = 0; i < s; i++)
+			if (!isBlack(i))
+				wi++;
+		if (!isBlack(s))
+			return Vec(wi * 26.f, 0.f);
+		return Vec(wi * 26.f - 9.f, 0.f);
+	}
+
+	int keyAt(Vec pos) {
+		for (int s = 24; s >= 0; s--) {
+			Vec p = keyBox(s);
+			float w = isBlack(s) ? 18.f : 26.f;
+			float h = isBlack(s) ? 19.f : 30.f;
+			if (pos.x >= p.x && pos.x < p.x + w && pos.y >= p.y && pos.y < p.y + h)
+				return s;
+		}
+		return -1;
+	}
+
+	void press(int s) {
+		if (module)
+			module->sendKey(s, true);
+		heldKey = s;
+	}
+
+	void release() {
+		if (heldKey >= 0 && module)
+			module->sendKey(heldKey, false);
+		heldKey = -1;
+	}
+
+	void onButton(const ButtonEvent& e) override {
+		if (e.button == GLFW_MOUSE_BUTTON_LEFT) {
+			if (e.action == GLFW_PRESS) {
+				mousePos = e.pos;
+				int s = keyAt(e.pos);
+				if (s >= 0) {
+					release();
+					press(s);
+					e.consume(this);
+					return;
+				}
+			}
+			else if (e.action == GLFW_RELEASE) {
+				release();
+				e.consume(this);
+				return;
+			}
+		}
+		OpaqueWidget::onButton(e);
+	}
+
+	void onDragMove(const DragMoveEvent& e) override {
+		mousePos = mousePos.plus(e.mouseDelta);
+		int s = keyAt(mousePos);
+		if (s != heldKey) {
+			release();
+			if (s >= 0)
+				press(s);
+		}
+		e.consume(this);
+	}
+
+	void onLeave(const LeaveEvent& e) override {
+		release();
+		OpaqueWidget::onLeave(e);
+	}
+
+	void drawLayer(const DrawArgs& args, int layer) override {
+		if (layer != 1) {
+			OpaqueWidget::drawLayer(args, layer);
+			return;
+		}
+		// whites
+		for (int s = 0; s < 25; s++) {
+			if (isBlack(s))
+				continue;
+			Vec p = keyBox(s);
+			bool down = heldKey == s;
+			nvgBeginPath(args.vg);
+			nvgRect(args.vg, p.x, 0, 26, 30);
+			nvgFillColor(args.vg, down ? nvgRGB(0x6e, 0xe7, 0xa8) : nvgRGB(0xe8, 0xe8, 0xea));
+			nvgFill(args.vg);
+			nvgStrokeWidth(args.vg, 1);
+			nvgStrokeColor(args.vg, nvgRGB(0x55, 0x55, 0x58));
+			nvgStroke(args.vg);
+			int wi = 0;
+			for (int i = 0; i < s; i++)
+				if (!isBlack(i))
+					wi++;
+			if (s % 12 == 0) {
+				char lab[16];
+				snprintf(lab, sizeof lab, "C +%d", s);
+				nvgFillColor(args.vg, nvgRGB(0x80, 0x80, 0x84));
+				nvgFontSize(args.vg, 7);
+				nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_BOTTOM);
+				nvgText(args.vg, p.x + 13, 29, lab, NULL);
+			}
+			else {
+				nvgFillColor(args.vg, nvgRGB(0xa0, 0xa0, 0xa4));
+				nvgFontSize(args.vg, 7);
+				nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_BOTTOM);
+				nvgText(args.vg, p.x + 13, 29, kWhiteNames[s % 12], NULL);
+			}
+		}
+		// blacks
+		for (int s = 0; s < 25; s++) {
+			if (!isBlack(s))
+				continue;
+			Vec p = keyBox(s);
+			bool down = heldKey == s;
+			nvgBeginPath(args.vg);
+			nvgRect(args.vg, p.x, 0, 18, 19);
+			nvgFillColor(args.vg, down ? nvgRGB(0x4a, 0xc4, 0x86) : nvgRGB(0x22, 0x22, 0x26));
+			nvgFill(args.vg);
+			nvgStrokeWidth(args.vg, 1);
+			nvgStrokeColor(args.vg, nvgRGB(0x0e, 0x0e, 0x10));
+			nvgStroke(args.vg);
+		}
+	}
+};
+
 // ModuleWidget
 // ---------------------------------------------------------------------------
 
@@ -365,97 +541,118 @@ struct VibeWidget : ModuleWidget {
 			display = d;
 		}
 
-		// F1-F6 under the display
+		// F1-F6: soft keys right under the display (captions come from the firmware)
 		for (int i = 0; i < 6; i++) {
-			VibeKey* b = createParam<VibeKey>(Vec(10 + i * 32, 290), m, VibeModule::BTN_F1_PARAM + i);
+			VibeKey* b = createParam<VibeKey>(Vec(10 + i * 66, 289), m, VibeModule::BTN_F1_PARAM + i);
 			b->module = m;
 			b->btnId = kBtnF1 + i;
-			b->box.size = Vec(28, 16);
+			b->box.size = Vec(60, 16);
 			addParam(b);
 		}
 
-		// encoders: E1-E4 column, A / B / DATA row (no overlap with the column)
-		for (int i = 0; i < 4; i++) {
-			VibeEncoder* e = createWidget<VibeEncoder>(Vec(502 - 17, 166 + i * 44 - 17));
-			e->module = m;
-			e->encId = i;
-			addChild(e);
-		}
-		{
-			const float xs[3] = {452.f, 502.f, 552.f};
-			for (int i = 0; i < 3; i++) {
-				VibeEncoder* e = createWidget<VibeEncoder>(Vec(xs[i] - 17, 348 - 17));
-				e->module = m;
-				e->encId = 4 + i;
-				addChild(e);
-			}
-		}
-
-		// pads 4x4
-		for (int p = 0; p < 16; p++) {
-			int col = p % 4, row = p / 4;
-			VibeKey* k = createParam<VibeKey>(Vec(428 + col * 36, 20 + row * 36), m, VibeModule::PAD_1_PARAM + p);
-			k->module = m;
-			k->isPad = true;
-			k->padId = p;
-			k->box.size = Vec(30, 30);
-			addParam(k);
-		}
-
-		// left button block (x <= 196, so the jacks keep their own area)
-		static const int row1a[5] = {kBtnShift, kBtnOctDown, kBtnOctUp, kBtnEnter, kBtnReturn};
-		for (int i = 0; i < 5; i++) {
-			VibeKey* b = createParam<VibeKey>(Vec(10 + i * 38, 310), m, VibeModule::BTN_F1_PARAM + (row1a[i] - kBtnF1));
-			b->module = m;
-			b->btnId = row1a[i];
-			b->box.size = Vec(34, 16);
-			addParam(b);
-		}
-		static const int row1b[4] = {kBtnHome, kBtnLeft, kBtnMenu, kBtnRight};
-		for (int i = 0; i < 4; i++) {
-			VibeKey* b = createParam<VibeKey>(Vec(10 + i * 38, 334), m, VibeModule::BTN_F1_PARAM + (row1b[i] - kBtnF1));
-			b->module = m;
-			b->btnId = row1b[i];
-			b->box.size = Vec(34, 16);
-			addParam(b);
-		}
-		static const int row2[4] = {kBtnRec, kBtnStop, kBtnPlay, kBtnDataPush};
-		for (int i = 0; i < 4; i++) {
-			VibeKey* b = createParam<VibeKey>(Vec(10 + i * 38, 358), m, VibeModule::BTN_F1_PARAM + (row2[i] - kBtnF1));
+		// row: SHIFT OCT- OCT+ ENTER RETURN HOME LEFT MENU RIGHT
+		static const int row2[9] = {kBtnShift, kBtnOctDown, kBtnOctUp, kBtnEnter, kBtnReturn, kBtnHome, kBtnLeft, kBtnMenu, kBtnRight};
+		for (int i = 0; i < 9; i++) {
+			VibeKey* b = createParam<VibeKey>(Vec(10 + i * 38, 309), m, VibeModule::BTN_F1_PARAM + (row2[i] - kBtnF1));
 			b->module = m;
 			b->btnId = row2[i];
 			b->box.size = Vec(34, 16);
 			addParam(b);
 		}
 
-		// jacks: inputs on top row, outputs below, SYNC for clock sync
-		addInput(createInputCentered<PJ301MPort>(Vec(225, 330), m, VibeModule::INL_INPUT));
-		addInput(createInputCentered<PJ301MPort>(Vec(258, 330), m, VibeModule::INR_INPUT));
-		addInput(createInputCentered<PJ301MPort>(Vec(291, 330), m, VibeModule::PEDAL_INPUT));
-		addInput(createInputCentered<PJ301MPort>(Vec(324, 330), m, VibeModule::SYNC_INPUT));
-		addInput(createInputCentered<PJ301MPort>(Vec(357, 330), m, VibeModule::MIDI_INPUT));
-		addOutput(createOutputCentered<PJ301MPort>(Vec(225, 364), m, VibeModule::OUTL_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(Vec(258, 364), m, VibeModule::OUTR_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(Vec(291, 364), m, VibeModule::CV_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(Vec(324, 364), m, VibeModule::GATE_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(Vec(357, 364), m, VibeModule::MIDI_OUTPUT));
+		// row: K1-K6 REC STOP PLAY DATA
+		static const int row3[10] = {kBtnK1, kBtnK2, kBtnK3, kBtnK4, kBtnK5, kBtnK6, kBtnRec, kBtnStop, kBtnPlay, kBtnDataPush};
+		for (int i = 0; i < 10; i++) {
+			VibeKey* b = createParam<VibeKey>(Vec(10 + i * 34, 329), m, VibeModule::BTN_F1_PARAM + (row3[i] - kBtnF1));
+			b->module = m;
+			b->btnId = row3[i];
+			b->box.size = Vec(32, 16);
+			addParam(b);
+		}
+
+		// keyboard: the 25 VIBE FM keys, played with the mouse
+		{
+			VibeKeyboard* kb = createWidget<VibeKeyboard>(Vec(10, 349));
+			kb->module = m;
+			addChild(kb);
+		}
+
+		// encoders: E1-E4 column right of the display, A / B / DATA row below
+		for (int i = 0; i < 4; i++) {
+			VibeEncoder* e = createWidget<VibeEncoder>(Vec(470 - 17, 45 + i * 45 - 17));
+			e->module = m;
+			e->encId = i;
+			addChild(e);
+		}
+		{
+			const float xs[3] = {436.f, 486.f, 536.f};
+			for (int i = 0; i < 3; i++) {
+				VibeEncoder* e = createWidget<VibeEncoder>(Vec(xs[i] - 17, 220 - 17));
+				e->module = m;
+				e->encId = 4 + i;
+				addChild(e);
+			}
+		}
+
+		// jacks: inputs left column, outputs right column
+		addInput(createInputCentered<PJ301MPort>(Vec(452, 254), m, VibeModule::INL_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(452, 278), m, VibeModule::INR_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(452, 302), m, VibeModule::PEDAL_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(452, 326), m, VibeModule::SYNC_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(452, 350), m, VibeModule::MIDI_INPUT));
+		addOutput(createOutputCentered<PJ301MPort>(Vec(528, 254), m, VibeModule::OUTL_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(Vec(528, 278), m, VibeModule::OUTR_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(Vec(528, 302), m, VibeModule::CV_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(Vec(528, 326), m, VibeModule::GATE_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(Vec(528, 350), m, VibeModule::MIDI_OUTPUT));
 	}
 
 	void draw(const DrawArgs& args) override {
-		{
-			// pull the latest frame into the module's cache for the small widgets
-			if (module)
-				module->host.copyFrame(&module->frameCache);
-
-			// loaded firmware id next to the brand (panel SVG has the rest)
-			if (module && module->host.ok()) {
-				nvgFillColor(args.vg, nvgRGB(0x80, 0x84, 0x88));
-				nvgFontSize(args.vg, 10);
-				nvgTextAlign(args.vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-				nvgText(args.vg, 175, 11, module->host.firmwareId().c_str(), NULL);
-			}
-		}
+		// pull the latest frame into the module's cache for the small widgets
+		if (module)
+			module->host.copyFrame(&module->frameCache);
 		ModuleWidget::draw(args);
+	}
+
+	void drawLabels(const DrawArgs& args) {
+		// brand + firmware id
+		nvgFillColor(args.vg, nvgRGB(0xe0, 0xe0, 0xe4));
+		nvgFontSize(args.vg, 14);
+		nvgTextAlign(args.vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+		nvgText(args.vg, 24, 15, "rsmus audio", NULL);
+		nvgFillColor(args.vg, nvgRGB(0x80, 0x84, 0x88));
+		nvgFontSize(args.vg, 10);
+		if (module && module->host.ok())
+			nvgText(args.vg, 130, 15, module->host.firmwareId().c_str(), NULL);
+
+		// encoder labels
+		nvgFillColor(args.vg, nvgRGB(0x90, 0x94, 0x98));
+		nvgFontSize(args.vg, 9);
+		nvgTextAlign(args.vg, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
+		const char* encNames[4] = {"E1", "E2", "E3", "E4"};
+		for (int i = 0; i < 4; i++)
+			nvgText(args.vg, 440, 45 + i * 45, encNames[i], NULL);
+		nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+		nvgText(args.vg, 436, 199, "A", NULL);
+		nvgText(args.vg, 486, 199, "B", NULL);
+		nvgText(args.vg, 536, 199, "DATA", NULL);
+
+		// jack labels
+		nvgFontSize(args.vg, 8);
+		nvgTextAlign(args.vg, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
+		const char* inNames[5] = {"IN L", "IN R", "PEDAL", "SYNC", "MIDI IN"};
+		for (int i = 0; i < 5; i++)
+			nvgText(args.vg, 438, 254 + i * 24, inNames[i], NULL);
+		nvgTextAlign(args.vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+		const char* outNames[5] = {"OUT L", "OUT R", "CV", "GATE", "MIDI OUT"};
+		for (int i = 0; i < 5; i++)
+			nvgText(args.vg, 542, 254 + i * 24, outNames[i], NULL);
+	}
+
+	void drawLayer(const DrawArgs& args, int layer) override {
+		ModuleWidget::drawLayer(args, layer);
+		if (layer == 1)
+			drawLabels(args);
 	}
 
 	void appendContextMenu(Menu* menu) override {

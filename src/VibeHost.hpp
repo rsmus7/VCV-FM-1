@@ -66,6 +66,7 @@ constexpr int kBtnStop = 22;
 constexpr int kBtnPlay = 23;
 constexpr int kBtnDataPush = 24;
 constexpr int kBtnCount = 25;
+constexpr int kBtnX1 = 64;   // encoder push buttons: X1..X4 = E1..E4, X5 = A, X6 = B
 
 constexpr int kEncE1 = 0;   // .. E4 = 3, A = 4, B = 5, DATA = 6
 constexpr int kEncCount = 7;

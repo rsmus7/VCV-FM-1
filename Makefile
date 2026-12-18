@@ -30,7 +30,7 @@ WAMR_PLATFORM := -DBH_PLATFORM_LINUX
 endif
 
 WAMR_DEFINES := $(WAMR_PLATFORM) $(WAMR_TARGET) -D_GNU_SOURCE \
-	-DWASM_ENABLE_INTERP=1 -DWASM_ENABLE_FAST_INTERP=0 -DWASM_ENABLE_AOT=0 \
+	-DWASM_ENABLE_INTERP=1 -DWASM_ENABLE_FAST_INTERP=1 -DWASM_ENABLE_AOT=0 \
 	-DWASM_ENABLE_JIT=0 -DWASM_ENABLE_LLVM_LIBRARY=0 \
 	-DWASM_ENABLE_LIBC_WASI=0 -DWASM_ENABLE_LIBC_BUILTIN=0 \
 	-DWASM_ENABLE_BULK_MEMORY=1 -DWASM_ENABLE_BULK_MEMORY_OPT=1 \
@@ -89,7 +89,7 @@ else ifneq ($(ARCH_WIN),1)
 WAMR_PLATFORM_DIR := vendor/wamr/core/shared/platform/linux
 endif
 
-WAMR_SOURCES := $(filter-out %wasm_interp_fast.c %wasm_mini_loader.c, $(wildcard vendor/wamr/core/iwasm/interpreter/*.c)) \
+WAMR_SOURCES := $(filter-out %wasm_interp_classic.c %wasm_mini_loader.c, $(wildcard vendor/wamr/core/iwasm/interpreter/*.c)) \
 	$(filter-out %wasm_application.c, $(wildcard vendor/wamr/core/iwasm/common/*.c)) \
 	$(wildcard vendor/wamr/core/shared/utils/*.c) \
 	$(wildcard vendor/wamr/core/shared/mem-alloc/*.c) \

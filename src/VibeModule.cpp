@@ -230,10 +230,12 @@ void VibeModule::flushBlock(int n) {
 }
 
 void VibeModule::process(const ProcessArgs& args) {
-	// clock sync: rising edges set the firmware's tempo (and start it)
+	// clock sync: rising edges come as VIBE_EV_CLOCK (value = seconds since the
+	// previous pulse) and also set the transport tempo for older firmwares
 	syncSeconds_ += args.sampleTime;
 	if (inputs[SYNC_INPUT].isConnected() && syncTrigger_.process(inputs[SYNC_INPUT].getVoltage())) {
-		if (syncSeconds_ >= 0.05f && syncSeconds_ <= 4.f) {
+		if (syncSeconds_ >= 0.0005f && syncSeconds_ <= 4.f) {
+			host.pushEvent({kEventClock, 0, 1, {0, 0, 0}, syncSeconds_});
 			host.transportTempo(clamp(60.f / syncSeconds_, 20.f, 300.f));
 			if (!transportPlaying_) {
 				host.transportPlay(true);

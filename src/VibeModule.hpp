@@ -57,6 +57,19 @@ public:
 
 	void loadFirmware(const std::string& path);
 	void ensureStoreDir();
+	void sendKey(int id, bool down) {
+		host.pushEvent({kEventKey, (uint8_t)id, (uint8_t)(down ? 1 : 0), {0, 0, 0}, down ? 0.8f : 0.f});
+	}
+	void sendEncoderPush(int encId, bool down) {
+		int btn = kBtnDataPush;
+		if (encId <= 3)
+			btn = kBtnX1 + encId;
+		else if (encId == 4)
+			btn = kBtnX1 + 4;
+		else if (encId == 5)
+			btn = kBtnX1 + 5;
+		sendButton(btn, down);
+	}
 	void setMediaFolder(const std::string& dir) {
 		mediaFolder = dir;
 		if (host.ok())
