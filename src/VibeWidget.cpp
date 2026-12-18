@@ -381,7 +381,7 @@ struct VibeKey : ParamWidget {
 // Keyboard: the VIBE FM's 25 keys (VIBE_EV_KEY, id 0 = lowest C)
 // ---------------------------------------------------------------------------
 
-static const char* kWhiteNames[7] = {"C", "D", "E", "F", "G", "A", "B"};
+static const char* kSemiNames[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 
 struct VibeKeyboard : OpaqueWidget {
 	VibeModule* module = nullptr;
@@ -502,7 +502,7 @@ struct VibeKeyboard : OpaqueWidget {
 				nvgFillColor(args.vg, nvgRGB(0xa0, 0xa0, 0xa4));
 				nvgFontSize(args.vg, 7);
 				nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_BOTTOM);
-				nvgText(args.vg, p.x + 13, 29, kWhiteNames[s % 12], NULL);
+				nvgText(args.vg, p.x + 13, 29, kSemiNames[s % 12], NULL);
 			}
 		}
 		// blacks
