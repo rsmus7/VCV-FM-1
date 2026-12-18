@@ -7,6 +7,11 @@ on:
 
 env:
   RACK_SDK_VERSION: "2.6.6"
+  RACK_PLUGIN_TOOLCHAIN_DIR: /home/build/rack-plugin-toolchain
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
   build:
@@ -18,8 +23,10 @@ jobs:
         include:
           - platform: lin-x64
             os: ubuntu-latest
+            container: true
           - platform: win-x64
             os: ubuntu-latest
+            container: true
           - platform: mac-x64
             os: macos-latest
             cross: x86_64-apple-darwin
@@ -28,54 +35,48 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install build tools (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          if [ "${{ matrix.platform }}" = "win-x64" ]; then
-            sudo apt-get install -y gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64
-          fi
-          sudo apt-get install -y zstd jq unzip
-
       - name: Install build tools (macOS)
         if: runner.os == 'macOS'
         run: |
           command -v zstd >/dev/null || brew install zstd
           command -v jq >/dev/null || brew install jq
 
-      - name: Download Rack SDK
-        shell: bash
+      - name: Download Rack SDK (macOS)
+        if: runner.os == 'macOS'
         run: |
           cd "$(dirname "$GITHUB_WORKSPACE")"
-          case "${{ matrix.platform }}" in
-            mac-x64)   sdk_os="mac-x64" ;;
-            mac-arm64) sdk_os="mac-arm64" ;;
-            win-*)     sdk_os="win-x64" ;;
-            *)         sdk_os="lin-x64" ;;
-          esac
-          wget -q -O Rack-SDK.zip "https://vcvrack.com/downloads/Rack-SDK-${{ env.RACK_SDK_VERSION }}-${sdk_os}.zip"
+          wget -q -O Rack-SDK.zip "https://vcvrack.com/downloads/Rack-SDK-${{ env.RACK_SDK_VERSION }}-mac-${{ matrix.platform == 'mac-x64' && 'x64' || 'arm64' }}.zip"
           unzip -q Rack-SDK.zip
 
-      - name: Build plugin
-        shell: bash
+      - name: Build plugin (macOS)
+        if: runner.os == 'macOS'
         run: |
           export RACK_DIR="$(dirname "$GITHUB_WORKSPACE")/Rack-SDK"
           if [ -n "${{ matrix.cross }}" ]; then
             export CROSS_COMPILE="${{ matrix.cross }}"
           fi
-          if [ "${{ matrix.platform }}" = "win-x64" ]; then
-            export CC=x86_64-w64-mingw32-gcc
-            export CXX=x86_64-w64-mingw32-g++
-            export STRIP=x86_64-w64-mingw32-strip
-            export OBJCOPY=x86_64-w64-mingw32-objcopy
-          fi
           make -j3 dist
 
-      - name: Upload artifact
+      - name: Build plugin (toolchain container: lin-x64 / win-x64)
+        if: matrix.container
+        run: |
+          cd ${{ env.RACK_PLUGIN_TOOLCHAIN_DIR }}
+          make plugin-build-${{ matrix.platform }} PLUGIN_DIR="$GITHUB_WORKSPACE"
+
+      - name: Upload artifact (macOS)
+        if: runner.os == 'macOS'
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.platform }}
           path: dist/*.vcvplugin
+          if-no-files-found: error
+
+      - name: Upload artifact (toolchain container)
+        if: matrix.container
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}
+          path: ${{ env.RACK_PLUGIN_TOOLCHAIN_DIR }}/plugin-build/*.vcvplugin
           if-no-files-found: error
 
   release:
