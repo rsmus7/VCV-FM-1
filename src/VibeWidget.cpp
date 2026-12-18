@@ -319,6 +319,14 @@ struct VibeKey : ParamWidget {
 		nvgStrokeColor(args.vg, nvgRGB(0x60, 0x60, 0x66));
 		nvgStroke(args.vg);
 
+		if (isPad) {
+			char num[12];
+			snprintf(num, sizeof num, "%d", padId + 1);
+			nvgFillColor(args.vg, nvgRGB(0x6a, 0x6e, 0x72));
+			nvgFontSize(args.vg, 7);
+			nvgTextAlign(args.vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
+			nvgText(args.vg, 2, 1, num, NULL);
+		}
 		if (!isPad) {
 			const char* label = kBtnNames[btnId];
 			if (module && module->host.ok()) {
@@ -330,7 +338,7 @@ struct VibeKey : ParamWidget {
 					label = lab;
 			}
 			nvgFillColor(args.vg, pressed ? nvgRGB(0x10, 0x10, 0x10) : nvgRGB(0xc8, 0xc8, 0xcc));
-			nvgFontSize(args.vg, 10);
+			nvgFontSize(args.vg, box.size.x >= 40 ? 10 : 7);
 			nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 			nvgText(args.vg, box.size.x / 2, box.size.y / 2 + 0.5f, label, NULL);
 		}
@@ -359,16 +367,16 @@ struct VibeWidget : ModuleWidget {
 
 		// F1-F6 under the display
 		for (int i = 0; i < 6; i++) {
-			VibeKey* b = createParam<VibeKey>(Vec(10 + i * 66, 292), m, VibeModule::BTN_F1_PARAM + i);
+			VibeKey* b = createParam<VibeKey>(Vec(10 + i * 32, 290), m, VibeModule::BTN_F1_PARAM + i);
 			b->module = m;
 			b->btnId = kBtnF1 + i;
-			b->box.size = Vec(60, 16);
+			b->box.size = Vec(28, 16);
 			addParam(b);
 		}
 
-		// encoders: E1-E4 column right of the pads, A / B / DATA row
+		// encoders: E1-E4 column, A / B / DATA row (no overlap with the column)
 		for (int i = 0; i < 4; i++) {
-			VibeEncoder* e = createWidget<VibeEncoder>(Vec(502 - 17, 196 + i * 44 - 17));
+			VibeEncoder* e = createWidget<VibeEncoder>(Vec(502 - 17, 166 + i * 44 - 17));
 			e->module = m;
 			e->encId = i;
 			addChild(e);
@@ -394,34 +402,43 @@ struct VibeWidget : ModuleWidget {
 			addParam(k);
 		}
 
-		// bottom button rows
-		static const int row1[9] = {kBtnShift, kBtnOctDown, kBtnOctUp, kBtnEnter, kBtnReturn, kBtnHome, kBtnLeft, kBtnMenu, kBtnRight};
-		for (int i = 0; i < 9; i++) {
-			VibeKey* b = createParam<VibeKey>(Vec(10 + i * 44, 312), m, VibeModule::BTN_F1_PARAM + (row1[i] - kBtnF1));
+		// left button block (x <= 196, so the jacks keep their own area)
+		static const int row1a[5] = {kBtnShift, kBtnOctDown, kBtnOctUp, kBtnEnter, kBtnReturn};
+		for (int i = 0; i < 5; i++) {
+			VibeKey* b = createParam<VibeKey>(Vec(10 + i * 38, 310), m, VibeModule::BTN_F1_PARAM + (row1a[i] - kBtnF1));
 			b->module = m;
-			b->btnId = row1[i];
-			b->box.size = Vec(40, 16);
+			b->btnId = row1a[i];
+			b->box.size = Vec(34, 16);
+			addParam(b);
+		}
+		static const int row1b[4] = {kBtnHome, kBtnLeft, kBtnMenu, kBtnRight};
+		for (int i = 0; i < 4; i++) {
+			VibeKey* b = createParam<VibeKey>(Vec(10 + i * 38, 334), m, VibeModule::BTN_F1_PARAM + (row1b[i] - kBtnF1));
+			b->module = m;
+			b->btnId = row1b[i];
+			b->box.size = Vec(34, 16);
 			addParam(b);
 		}
 		static const int row2[4] = {kBtnRec, kBtnStop, kBtnPlay, kBtnDataPush};
 		for (int i = 0; i < 4; i++) {
-			VibeKey* b = createParam<VibeKey>(Vec(10 + i * 46, 332), m, VibeModule::BTN_F1_PARAM + (row2[i] - kBtnF1));
+			VibeKey* b = createParam<VibeKey>(Vec(10 + i * 38, 358), m, VibeModule::BTN_F1_PARAM + (row2[i] - kBtnF1));
 			b->module = m;
 			b->btnId = row2[i];
-			b->box.size = Vec(42, 20);
+			b->box.size = Vec(34, 16);
 			addParam(b);
 		}
 
-		// jacks (bottom middle)
-		addInput(createInputCentered<PJ301MPort>(Vec(215, 338), m, VibeModule::INL_INPUT));
-		addInput(createInputCentered<PJ301MPort>(Vec(247, 338), m, VibeModule::INR_INPUT));
-		addInput(createInputCentered<PJ301MPort>(Vec(285, 338), m, VibeModule::PEDAL_INPUT));
-		addOutput(createOutputCentered<PJ301MPort>(Vec(323, 338), m, VibeModule::GATE_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(Vec(215, 362), m, VibeModule::OUTL_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(Vec(247, 362), m, VibeModule::OUTR_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(Vec(285, 362), m, VibeModule::CV_OUTPUT));
-		addInput(createInputCentered<PJ301MPort>(Vec(323, 362), m, VibeModule::MIDI_INPUT));
-		addOutput(createOutputCentered<PJ301MPort>(Vec(361, 362), m, VibeModule::MIDI_OUTPUT));
+		// jacks: inputs on top row, outputs below, SYNC for clock sync
+		addInput(createInputCentered<PJ301MPort>(Vec(225, 330), m, VibeModule::INL_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(258, 330), m, VibeModule::INR_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(291, 330), m, VibeModule::PEDAL_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(324, 330), m, VibeModule::SYNC_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(357, 330), m, VibeModule::MIDI_INPUT));
+		addOutput(createOutputCentered<PJ301MPort>(Vec(225, 364), m, VibeModule::OUTL_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(Vec(258, 364), m, VibeModule::OUTR_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(Vec(291, 364), m, VibeModule::CV_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(Vec(324, 364), m, VibeModule::GATE_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(Vec(357, 364), m, VibeModule::MIDI_OUTPUT));
 	}
 
 	void draw(const DrawArgs& args) override {

@@ -133,6 +133,9 @@ public:
 	// re-run vibe_wasm_init after a sample-rate change
 	void reinit(float sampleRate);
 
+	// set the sample rate used by the next loadWasm/reinit
+	void setSampleRate(float sr) { sampleRate_ = sr; }
+
 	// --- draw snapshot (written on the audio thread, read by the UI)
 	bool copyFrame(Frame* out);
 
@@ -164,6 +167,10 @@ public:
 
 private:
 	std::unique_ptr<Impl> impl;
+
+	// serializes wasm access between the audio thread and firmware (re)load
+	std::recursive_mutex wasmMutex_;
+	float sampleRate_ = 44100.f;
 
 	bool ok_ = false;
 	int sdk_ = 0;

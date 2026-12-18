@@ -38,6 +38,7 @@ VibeModule::VibeModule() {
 	configInput(INR_INPUT, "IN 2 (R)");
 	configInput(PEDAL_INPUT, "Pedal (CV/Expr or Gate)");
 	configInput(MIDI_INPUT, "MIDI");
+	configInput(SYNC_INPUT, "Clock / Sync");
 	configOutput(OUTL_OUTPUT, "OUT L");
 	configOutput(OUTR_OUTPUT, "OUT R");
 	configOutput(CV_OUTPUT, "CV out");
@@ -64,6 +65,7 @@ void VibeModule::ensureStoreDir() {
 void VibeModule::loadFirmware(const std::string& path) {
 	if (host.ok())
 		host.sendSaveEvent();
+	host.setSampleRate(APP->engine->getSampleRate());
 	std::string err;
 	if (!host.loadWasm(path, &err)) {
 		firmwarePath = "";
@@ -228,6 +230,19 @@ void VibeModule::flushBlock(int n) {
 }
 
 void VibeModule::process(const ProcessArgs& args) {
+	// clock sync: rising edges set the firmware's tempo (and start it)
+	syncSeconds_ += args.sampleTime;
+	if (inputs[SYNC_INPUT].isConnected() && syncTrigger_.process(inputs[SYNC_INPUT].getVoltage())) {
+		if (syncSeconds_ >= 0.05f && syncSeconds_ <= 4.f) {
+			host.transportTempo(clamp(60.f / syncSeconds_, 20.f, 300.f));
+			if (!transportPlaying_) {
+				host.transportPlay(true);
+				transportPlaying_ = true;
+			}
+		}
+		syncSeconds_ = 0.f;
+	}
+
 	// batch one sample in, one sample out (128-frame blocks run the firmware)
 	inAccL_[inLen_] = inputs[INL_INPUT].getVoltage();
 	inAccR_[inLen_] = inputs[INR_INPUT].isConnected() ? inputs[INR_INPUT].getVoltage() : inAccL_[inLen_];

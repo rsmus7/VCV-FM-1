@@ -588,6 +588,7 @@ static bool extractWasmFromZip(const std::vector<uint8_t>& bytes, std::vector<ui
 }
 
 bool Host::loadWasm(const std::string& path, std::string* error) {
+	std::lock_guard<std::recursive_mutex> lock(wasmMutex_);
 	unload();
 	ensureRuntime();
 	if (!gNativesRegistered) {
@@ -680,7 +681,7 @@ bool Host::loadWasm(const std::string& path, std::string* error) {
 	if (sdk_ < 1)
 		sdk_ = 1;
 
-	float sr = APP->engine->getSampleRate();
+	float sr = sampleRate_;
 	uint32 a[1] = {f2u(sr)};
 	if (impl->fWasmInit)
 		wasm_runtime_call_wasm(impl->execEnv, impl->fWasmInit, 1, a);
@@ -708,6 +709,7 @@ bool Host::loadWasm(const std::string& path, std::string* error) {
 }
 
 void Host::unload() {
+	std::lock_guard<std::recursive_mutex> lock(wasmMutex_);
 	if (impl->execEnv) {
 		if (ok_ && impl->fWorkersStop) {
 			uint32 a[1] = {0};
@@ -848,6 +850,7 @@ void Host::transportTempo(float bpm) {
 // --- audio thread
 
 void Host::processBlock(const float* inL, const float* inR, float* outL, float* outR, int frames) {
+	std::lock_guard<std::recursive_mutex> lock(wasmMutex_);
 	if (!ok_ || !impl->ioBuf)
 		return;
 
@@ -888,7 +891,7 @@ void Host::processBlock(const float* inL, const float* inR, float* outL, float* 
 		outL[i] = io[256 + i] * 5.f;
 		outR[i] = io[512 + i] * 5.f;
 	}
-	beat_ += (double)n * transportBpm_ / 60.0 / (double)APP->engine->getSampleRate();
+	beat_ += (double)n * transportBpm_ / 60.0 / (double)sampleRate_;
 	frameCount_ += n;
 
 	// 3. draw flow (~30 fps)
@@ -1047,6 +1050,8 @@ bool Host::readRear(float* cvOut, float* gateOut) {
 }
 
 void Host::reinit(float sampleRate) {
+	sampleRate_ = sampleRate;
+	std::lock_guard<std::recursive_mutex> lock(wasmMutex_);
 	if (!ok_ || !impl->fWasmInit)
 		return;
 	uint32 a[1] = {f2u(sampleRate)};

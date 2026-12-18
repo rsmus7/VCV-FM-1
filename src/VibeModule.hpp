@@ -32,6 +32,7 @@ public:
 		INL_INPUT, INR_INPUT,
 		PEDAL_INPUT,
 		MIDI_INPUT,
+		SYNC_INPUT,
 		NUM_INPUTS
 	};
 	enum OutputIds {
@@ -67,6 +68,9 @@ private:
 	void sendButton(int id, bool down);
 	void flushBlock(int n);
 	void processMidi();
+
+	rack::dsp::SchmittTrigger syncTrigger_;
+	float syncSeconds_ = 0.f;
 
 	std::string mediaFolder;
 	uint16_t padState_ = 0;
