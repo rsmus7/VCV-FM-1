@@ -137,6 +137,8 @@ struct VibeEncoder : ParamWidget {
 	}
 
 	void emitDetents() {
+		if (!module)
+			return;
 		while (acc >= 1.f) {
 			module->host.pushEvent({kEventEncoder, (uint8_t)encId, 0, {0, 0, 0}, 1.f});
 			acc -= 1.f;
@@ -265,6 +267,10 @@ struct VibeKey : ParamWidget {
 	}
 
 	void onButton(const ButtonEvent& e) override {
+		if (!getParamQuantity()) {
+			ParamWidget::onButton(e);
+			return;
+		}
 		if (e.button == GLFW_MOUSE_BUTTON_LEFT) {
 			if (e.action == GLFW_PRESS) {
 				getParamQuantity()->setValue(1.f);
@@ -289,7 +295,8 @@ struct VibeKey : ParamWidget {
 			ParamWidget::drawLayer(args, layer);
 			return;
 		}
-		bool pressed = getParamQuantity()->getValue() > 0.5f;
+		ParamQuantity* pq = getParamQuantity();
+		bool pressed = pq && pq->getValue() > 0.5f;
 		uint32_t c;
 		float l;
 		bool lit = led(&c, &l);
