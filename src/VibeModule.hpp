@@ -50,6 +50,7 @@ public:
 	Frame frameCache;   // latest draw snapshot, for the widgets
 
 	std::string firmwarePath;
+	bool showNavKeys = false;   // ENTER RETURN LEFT MENU RIGHT buttons (hidden by default)
 
 	void process(const ProcessArgs& args) override;
 	void onSampleRateChange() override;

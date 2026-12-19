@@ -268,6 +268,7 @@ struct VibeKey : ParamWidget {
 	int btnId = 0;
 	int padId = 0;
 	bool isPad = false;
+	bool latch = false;   // click toggles and stays down (SHIFT), like holding it on the hardware
 
 	VibeKey() {}
 
@@ -304,12 +305,19 @@ struct VibeKey : ParamWidget {
 		}
 		if (e.button == GLFW_MOUSE_BUTTON_LEFT) {
 			if (e.action == GLFW_PRESS) {
-				getParamQuantity()->setValue(1.f);
+				if (latch) {
+					ParamQuantity* pq = getParamQuantity();
+					pq->setValue(pq->getValue() > 0.5f ? 0.f : 1.f);
+				}
+				else {
+					getParamQuantity()->setValue(1.f);
+				}
 				e.consume(this);
 				return;
 			}
 			else if (e.action == GLFW_RELEASE) {
-				getParamQuantity()->setValue(0.f);
+				if (!latch)
+					getParamQuantity()->setValue(0.f);
 				e.consume(this);
 				return;
 			}
@@ -528,6 +536,8 @@ struct VibeKeyboard : OpaqueWidget {
 struct VibeWidget : ModuleWidget {
 	VibeModule* module;
 	VibeDisplay* display = nullptr;
+	std::vector<VibeKey*> navKeys;
+	bool navShown = false;
 
 	VibeWidget(VibeModule* m) : module(m) {
 		setModule(m);
@@ -550,15 +560,23 @@ struct VibeWidget : ModuleWidget {
 			addParam(b);
 		}
 
-		// row: SHIFT OCT- OCT+ ENTER RETURN HOME LEFT MENU RIGHT
+		// row: SHIFT (latching) OCT- OCT+ HOME, plus ENTER RETURN LEFT MENU RIGHT
+		// (hidden by default: most firmwares never use them)
 		static const int row2[9] = {kBtnShift, kBtnOctDown, kBtnOctUp, kBtnEnter, kBtnReturn, kBtnHome, kBtnLeft, kBtnMenu, kBtnRight};
 		for (int i = 0; i < 9; i++) {
 			VibeKey* b = createParam<VibeKey>(Vec(10 + i * 38, 309), m, VibeModule::BTN_F1_PARAM + (row2[i] - kBtnF1));
 			b->module = m;
 			b->btnId = row2[i];
 			b->box.size = Vec(34, 16);
+			if (row2[i] == kBtnShift)
+				b->latch = true;
+			if (row2[i] == kBtnEnter || row2[i] == kBtnReturn || row2[i] == kBtnLeft || row2[i] == kBtnMenu || row2[i] == kBtnRight) {
+				navKeys.push_back(b);
+				b->setVisible(m && m->showNavKeys);
+			}
 			addParam(b);
 		}
+		navShown = m && m->showNavKeys;
 
 		// row: K1-K6 REC STOP PLAY DATA
 		static const int row3[10] = {kBtnK1, kBtnK2, kBtnK3, kBtnK4, kBtnK5, kBtnK6, kBtnRec, kBtnStop, kBtnPlay, kBtnDataPush};
@@ -607,6 +625,16 @@ struct VibeWidget : ModuleWidget {
 		addOutput(createOutputCentered<PJ301MPort>(Vec(526, 302), m, VibeModule::CV_OUTPUT));
 		addOutput(createOutputCentered<PJ301MPort>(Vec(526, 326), m, VibeModule::GATE_OUTPUT));
 		addOutput(createOutputCentered<PJ301MPort>(Vec(526, 350), m, VibeModule::MIDI_OUTPUT));
+	}
+
+	void step() override {
+		bool show = module && module->showNavKeys;
+		if (show != navShown) {
+			for (VibeKey* b : navKeys)
+				b->setVisible(show);
+			navShown = show;
+		}
+		ModuleWidget::step();
 	}
 
 	void draw(const DrawArgs& args) override {
@@ -748,6 +776,11 @@ struct VibeWidget : ModuleWidget {
 		}));
 		if (!m->getMediaFolder().empty())
 			menu->addChild(createMenuLabel(("  " + m->getMediaFolder()).c_str()));
+
+		menu->addChild(new MenuSeparator);
+		menu->addChild(createBoolMenuItem("Show navigation buttons (ENTER RETURN LEFT MENU RIGHT)", "",
+			[m]() { return m->showNavKeys; },
+			[m](bool show) { m->showNavKeys = show; }));
 	}
 };
 
