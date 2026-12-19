@@ -141,9 +141,22 @@ void VibeModule::flushBlock(int n) {
 			state |= 1 << i;
 	uint16_t changed = state ^ buttonState_;
 	if (changed) {
-		for (int i = 0; i < (int)LENGTHOF(kBtnIds); i++)
-			if (changed & (1 << i))
-				sendButton(kBtnIds[i], (state >> i) & 1);
+		for (int i = 0; i < (int)LENGTHOF(kBtnIds); i++) {
+			if (!(changed & (1 << i)))
+				continue;
+			bool down = (state >> i) & 1;
+			sendButton(kBtnIds[i], down);
+			// STOP stops the whole transport; PLAY starts it again from the
+			// top (transportPlay resets the beat), so sequences start in sync
+			if (down && kBtnIds[i] == kBtnStop) {
+				transportPlaying_ = false;
+				host.transportPlay(false);
+			}
+			else if (down && kBtnIds[i] == kBtnPlay) {
+				transportPlaying_ = true;
+				host.transportPlay(true);
+			}
+		}
 		buttonState_ = state;
 	}
 
@@ -239,16 +252,14 @@ void VibeModule::flushBlock(int n) {
 
 void VibeModule::process(const ProcessArgs& args) {
 	// clock sync: rising edges come as VIBE_EV_CLOCK (value = seconds since the
-	// previous pulse) and also set the transport tempo for older firmwares
+	// previous pulse) and also set the transport tempo for older firmwares.
+	// The transport is NOT started here: playing stays under the PLAY/STOP
+	// buttons (and MIDI start/stop).
 	syncSeconds_ += args.sampleTime;
 	if (inputs[SYNC_INPUT].isConnected() && syncTrigger_.process(inputs[SYNC_INPUT].getVoltage())) {
 		if (syncSeconds_ >= 0.0005f && syncSeconds_ <= 4.f) {
 			host.pushEvent({kEventClock, 0, 1, {0, 0, 0}, syncSeconds_});
 			host.transportTempo(clamp(60.f / syncSeconds_, 20.f, 300.f));
-			if (!transportPlaying_) {
-				host.transportPlay(true);
-				transportPlaying_ = true;
-			}
 		}
 		syncSeconds_ = 0.f;
 	}

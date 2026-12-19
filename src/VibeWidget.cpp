@@ -18,7 +18,7 @@ static NVGcolor rgb(uint32_t c) {
 static const char* kBtnNames[kBtnCount] = {
 	"F1", "F2", "F3", "F4", "F5", "F6",
 	"SHIFT", "OCT-", "OCT+", "ENTER",
-	"K1", "K2", "K3", "K4", "K5", "K6",
+	"SOUND", "ENV", "LFO", "ARP", "FX", "SEQ",
 	"RETURN", "HOME", "LEFT", "MENU", "RIGHT",
 	"REC", "STOP", "PLAY", "DATA",
 };
