@@ -103,8 +103,9 @@ private:
 	rack::midi::Output midiOutput_;
 	bool transportPlaying_ = false;
 	bool cvPedalSent_ = false;
-	bool gateOn_ = false;   // GATE_INPUT hysteresis state
-	int gateNote_ = -1;     // MIDI note sent on the last gate rising edge
+	static constexpr int kMaxChannels = 16;
+	bool gateOn_[kMaxChannels] = {};    // per VCV channel: gate hysteresis state
+	int gateNote_[kMaxChannels] = {};   // per VCV channel: the MIDI note sent last
 };
 
 } // namespace vibe

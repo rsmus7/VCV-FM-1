@@ -41,8 +41,8 @@ VibeModule::VibeModule() {
 	configInput(PEDAL_INPUT, "Pedal (CV/Expr or Gate)");
 	configInput(MIDI_INPUT, "MIDI");
 	configInput(SYNC_INPUT, "Clock / Sync");
-	configInput(VOCT_INPUT, "V/OCT (1 V/oct to the firmware's CV in)");
-	configInput(GATE_INPUT, "Gate (note on/off to the firmware)");
+	configInput(VOCT_INPUT, "V/OCT (1 V/oct to the firmware's CV in; poly: channel = MIDI channel)");
+	configInput(GATE_INPUT, "Gate (note on/off to the firmware; poly: channel = MIDI channel)");
 	configOutput(OUTL_OUTPUT, "OUT L");
 	configOutput(OUTR_OUTPUT, "OUT R");
 	configOutput(CV_OUTPUT, "CV out");
@@ -251,33 +251,60 @@ void VibeModule::process(const ProcessArgs& args) {
 	}
 
 	// gate input: a rising edge plays the note from V/OCT (as MIDI, so the
-	// firmware sees it like a note from a keyboard), the falling edge stops it
+	// firmware sees it like a note from a keyboard), the falling edge stops it.
+	// While the gate is HELD, a changed V/OCT re-triggers the note: a
+	// MIDI-to-CV interface often keeps the gate high and only moves V/OCT.
+	// Polyphonic cables: VCV channel n plays on MIDI channel n.
 	if (inputs[GATE_INPUT].isConnected()) {
-		float g = inputs[GATE_INPUT].getVoltage();
-		if (!gateOn_) {
-			if (g >= 1.f) {
-				float v = inputs[VOCT_INPUT].getVoltage();
-				int note = (int)std::lround(v * 12.f) + 60;
-				if (note < 0)
-					note = 0;
-				if (note > 127)
-					note = 127;
-				gateNote_ = note;
-				uint8_t m[3] = {0x90, (uint8_t)note, 100};
+		int ngate = inputs[GATE_INPUT].getChannels();
+		if (ngate < 1)
+			ngate = 1;
+		bool voctPoly = inputs[VOCT_INPUT].getChannels() > 1;
+		for (int c = 0; c < ngate; c++) {
+			float g = inputs[GATE_INPUT].getVoltage(c);
+			float v = inputs[VOCT_INPUT].getVoltage(voctPoly ? c : 0);
+			int note = (int)std::lround(v * 12.f) + 60;
+			if (note < 0)
+				note = 0;
+			if (note > 127)
+				note = 127;
+			if (!gateOn_[c]) {
+				if (g >= 1.f) {
+					gateNote_[c] = note;
+					gateOn_[c] = true;
+					uint8_t m[3] = {(uint8_t)(0x90 | c), (uint8_t)note, 100};
+					host.midiIn(m, 3);
+				}
+			}
+			else if (g <= 0.5f) {
+				uint8_t m[3] = {(uint8_t)(0x80 | c), (uint8_t)gateNote_[c], 0};
 				host.midiIn(m, 3);
-				gateOn_ = true;
+				gateOn_[c] = false;
+			}
+			else if (note != gateNote_[c]) {
+				uint8_t off[3] = {(uint8_t)(0x80 | c), (uint8_t)gateNote_[c], 0};
+				uint8_t on[3] = {(uint8_t)(0x90 | c), (uint8_t)note, 100};
+				host.midiIn(off, 3);
+				host.midiIn(on, 3);
+				gateNote_[c] = note;
 			}
 		}
-		else if (g <= 0.5f) {
-			uint8_t m[3] = {0x80, (uint8_t)gateNote_, 0};
-			host.midiIn(m, 3);
-			gateOn_ = false;
+		for (int c = ngate; c < kMaxChannels; c++) {
+			if (gateOn_[c]) {
+				uint8_t m[3] = {(uint8_t)(0x80 | c), (uint8_t)gateNote_[c], 0};
+				host.midiIn(m, 3);
+				gateOn_[c] = false;
+			}
 		}
 	}
-	else if (gateOn_) {
-		uint8_t m[3] = {0x80, (uint8_t)gateNote_, 0};
-		host.midiIn(m, 3);
-		gateOn_ = false;
+	else {
+		for (int c = 0; c < kMaxChannels; c++) {
+			if (gateOn_[c]) {
+				uint8_t m[3] = {(uint8_t)(0x80 | c), (uint8_t)gateNote_[c], 0};
+				host.midiIn(m, 3);
+				gateOn_[c] = false;
+			}
+		}
 	}
 
 	// batch one sample in, one sample out (128-frame blocks run the firmware)
