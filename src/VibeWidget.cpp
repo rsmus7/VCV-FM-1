@@ -31,6 +31,7 @@ struct VibeDisplay : OpaqueWidget {
 	Frame frame;
 	std::vector<uint32_t> rgba;
 	int nvgImg = -1;
+	int nvgImgH = 0;   // source height the image was built from (282 crops the soft-key bar)
 	bool held = false;
 	Vec dragPos;
 
@@ -45,6 +46,9 @@ struct VibeDisplay : OpaqueWidget {
 	}
 
 	void draw(const DrawArgs& args) override {
+		// with the soft-key bar moved onto the F1–F6 buttons the box is the
+		// shorter one; then draw only the firmware's 282 content rows
+		int srcH = box.size.y < 250.f ? 282 : kDisplayH;
 		if (module && module->host.copyFrame(&frame)) {
 			for (int i = 0; i < kDisplayW * kDisplayH; i++) {
 				uint16_t px = frame.fb[i];
@@ -55,7 +59,13 @@ struct VibeDisplay : OpaqueWidget {
 			}
 			if (nvgImg >= 0)
 				nvgDeleteImage(args.vg, nvgImg);
-			nvgImg = nvgCreateImageRGBA(args.vg, kDisplayW, kDisplayH, 0, (const unsigned char*)rgba.data());
+			nvgImg = nvgCreateImageRGBA(args.vg, kDisplayW, srcH, 0, (const unsigned char*)rgba.data());
+			nvgImgH = srcH;
+		}
+		else if (nvgImg >= 0 && nvgImgH != srcH) {
+			nvgDeleteImage(args.vg, nvgImg);
+			nvgImg = nvgCreateImageRGBA(args.vg, kDisplayW, srcH, 0, (const unsigned char*)rgba.data());
+			nvgImgH = srcH;
 		}
 
 		// bezel
@@ -85,8 +95,10 @@ struct VibeDisplay : OpaqueWidget {
 	}
 
 	Vec toDisplayPx(Vec pos) {
+		// match the drawn source height (282 rows with the soft-key bar cropped)
+		float srcH = box.size.y < 250.f ? 282.f : (float)kDisplayH;
 		float x = math::rescale(pos.x, 2.f, box.size.x - 2.f, 0.f, (float)kDisplayW);
-		float y = math::rescale(pos.y, 2.f, box.size.y - 2.f, 0.f, (float)kDisplayH);
+		float y = math::rescale(pos.y, 2.f, box.size.y - 2.f, 0.f, srcH);
 		return Vec(clamp((int)x, 0, kDisplayW - 1), clamp((int)y, 0, kDisplayH - 1));
 	}
 
@@ -366,6 +378,21 @@ struct VibeKey : ParamWidget {
 			nvgTextAlign(args.vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
 			nvgText(args.vg, 2, 1, num, NULL);
 		}
+		if (!isPad && btnId <= kBtnF6 && module && module->softkeysOnButtons && module->barNvg >= 0 && module->frameCache.valid) {
+			// the firmware's own soft key: the slot's pixels from the display's
+			// bottom bar (caption and on/off state included)
+			float w = 480.f * box.size.x / 80.f;
+			float h = 38.f * box.size.y / 38.f;
+			nvgBeginPath(args.vg);
+			nvgRoundedRect(args.vg, 0, 0, box.size.x, box.size.y, 5);
+			NVGpaint p = nvgImagePattern(args.vg, -(float)btnId * box.size.x, 0, w, h, 0, module->barNvg, 1.0f);
+			nvgFillPaint(args.vg, p);
+			nvgFill(args.vg);
+			nvgStrokeWidth(args.vg, 1);
+			nvgStrokeColor(args.vg, nvgRGB(0x60, 0x60, 0x66));
+			nvgStroke(args.vg);
+			return;
+		}
 		if (!isPad) {
 			const char* label = kBtnNames[btnId];
 			if (module && module->host.ok()) {
@@ -536,8 +563,14 @@ struct VibeKeyboard : OpaqueWidget {
 struct VibeWidget : ModuleWidget {
 	VibeModule* module;
 	VibeDisplay* display = nullptr;
+	VibeKey* fKeys[6] = {};
+	VibeKey* row2Keys[9] = {};
+	VibeKey* row3Keys[10] = {};
+	VibeKeyboard* keyboard = nullptr;
 	std::vector<VibeKey*> navKeys;
 	bool navShown = false;
+	bool barLayout = false;   // layout matches softkeysOnButtons
+	std::vector<uint32_t> barRgba;
 
 	VibeWidget(VibeModule* m) : module(m) {
 		setModule(m);
@@ -557,6 +590,7 @@ struct VibeWidget : ModuleWidget {
 			b->module = m;
 			b->btnId = kBtnF1 + i;
 			b->box.size = Vec(60, 16);
+			fKeys[i] = b;
 			addParam(b);
 		}
 
@@ -574,6 +608,7 @@ struct VibeWidget : ModuleWidget {
 				navKeys.push_back(b);
 				b->setVisible(m && m->showNavKeys);
 			}
+			row2Keys[i] = b;
 			addParam(b);
 		}
 		navShown = m && m->showNavKeys;
@@ -585,6 +620,7 @@ struct VibeWidget : ModuleWidget {
 			b->module = m;
 			b->btnId = row3[i];
 			b->box.size = Vec(32, 16);
+			row3Keys[i] = b;
 			addParam(b);
 		}
 
@@ -592,8 +628,11 @@ struct VibeWidget : ModuleWidget {
 		{
 			VibeKeyboard* kb = createWidget<VibeKeyboard>(Vec(10, 349));
 			kb->module = m;
+			keyboard = kb;
 			addChild(kb);
 		}
+
+		layout();
 
 		// encoders: E1-E4 column right of the display, A / B / DATA row below
 		for (int i = 0; i < 4; i++) {
@@ -627,6 +666,30 @@ struct VibeWidget : ModuleWidget {
 		addOutput(createOutputCentered<PJ301MPort>(Vec(526, 350), m, VibeModule::MIDI_OUTPUT));
 	}
 
+	// two layouts: with the soft-key bar on the F1–F6 buttons the display is
+	// shorter and the button rows sit higher
+	void layout() {
+		bool bar = module ? module->softkeysOnButtons : true;
+		barLayout = bar;
+		if (!display)
+			return;
+		float dispH = bar ? 400.f * 282.f / 480.f : 266.667f;   // 235 : 266.667
+		display->box.size.y = dispH;
+		float fy = 20 + dispH + 2;
+		float fh = bar ? 28.f : 16.f;
+		for (int i = 0; i < 6; i++) {
+			fKeys[i]->box.pos = Vec(10 + i * 66, fy);
+			fKeys[i]->box.size = Vec(60, fh);
+		}
+		float y2 = fy + fh + 4;
+		for (int i = 0; i < 9; i++)
+			row2Keys[i]->box.pos = Vec(10 + i * 38, y2);
+		float y3 = y2 + 20;
+		for (int i = 0; i < 10; i++)
+			row3Keys[i]->box.pos = Vec(10 + i * 34, y3);
+		keyboard->box.pos = Vec(10, y3 + (bar ? 36.f : 20.f));
+	}
+
 	void step() override {
 		bool show = module && module->showNavKeys;
 		if (show != navShown) {
@@ -634,14 +697,46 @@ struct VibeWidget : ModuleWidget {
 				b->setVisible(show);
 			navShown = show;
 		}
+		bool bar = module ? module->softkeysOnButtons : true;
+		if (bar != barLayout)
+			layout();
 		ModuleWidget::step();
 	}
 
 	void draw(const DrawArgs& args) override {
 		// pull the latest frame into the module's cache for the small widgets
-		if (module)
+		if (module) {
 			module->host.copyFrame(&module->frameCache);
+			updateSoftkeyBar(args.vg);
+		}
 		ModuleWidget::draw(args);
+	}
+
+	// the display's bottom bar (480 x 38) as one image for the F1–F6 buttons
+	void updateSoftkeyBar(NVGcontext* vg) {
+		if (!module->softkeysOnButtons || !module->frameCache.valid || module->frameCache.seq == module->barVersion) {
+			if (!module->softkeysOnButtons && module->barNvg >= 0) {
+				nvgDeleteImage(vg, module->barNvg);
+				module->barNvg = -1;
+			}
+			return;
+		}
+		module->barVersion = module->frameCache.seq;
+		const Frame& f = module->frameCache;
+		const int barY = kDisplayH - 38;
+		barRgba.resize(kDisplayW * 38);
+		for (int y = 0; y < 38; y++) {
+			for (int x = 0; x < kDisplayW; x++) {
+				uint16_t px = f.fb[(barY + y) * kDisplayW + x];
+				uint8_t r = (((px >> 11) & 0x1F) << 3) | (((px >> 11) & 0x1F) >> 2);
+				uint8_t g = (((px >> 5) & 0x3F) << 2) | (((px >> 5) & 0x3F) >> 4);
+				uint8_t b = ((px & 0x1F) << 3) | ((px & 0x1F) >> 2);
+				barRgba[y * kDisplayW + x] = 0xFF000000u | (uint32_t(b) << 16) | (uint32_t(g) << 8) | r;
+			}
+		}
+		if (module->barNvg >= 0)
+			nvgDeleteImage(vg, module->barNvg);
+		module->barNvg = nvgCreateImageRGBA(vg, kDisplayW, 38, 0, (const unsigned char*)barRgba.data());
 	}
 
 	void drawLabels(const DrawArgs& args) {
@@ -679,7 +774,7 @@ struct VibeWidget : ModuleWidget {
 			nvgText(args.vg, 446, 23, page, NULL);
 		}
 
-		nvgFontSize(args.vg, 9);
+		nvgFontSize(args.vg, 8);
 		nvgTextAlign(args.vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
 		static const char* kStaticE[4] = {"E1", "E2", "E3", "E4"};
 		for (int i = 0; i < 4; i++) {
@@ -702,11 +797,22 @@ struct VibeWidget : ModuleWidget {
 		static const char* kStaticABD[3] = {"A", "B", "DATA"};
 		for (int i = 0; i < 3; i++) {
 			if (hasLink && encNames[4 + i][0]) {
-				char line[24];
-				snprintf(line, sizeof line, "%.10s %.5s", encNames[4 + i], encValues[4 + i]);
+				// name above the knob, value as a badge inside it (the knob
+				// spacing is too tight for longer lines)
 				nvgFillColor(args.vg, nvgRGB(0xb8, 0xbc, 0xc0));
-				nvgFontSize(args.vg, 8);
-				nvgText(args.vg, abx[i], 197, line, NULL);
+				nvgFontSize(args.vg, 7);
+				nvgText(args.vg, abx[i], 197, encNames[4 + i], NULL);
+				if (encValues[4 + i][0]) {
+					float tw = nvgTextBounds(args.vg, 0, 0, encValues[4 + i], NULL, NULL);
+					NVGcolor bg = nvgRGB(0x14, 0x14, 0x16);
+					bg.a = 0.85f;
+					nvgBeginPath(args.vg);
+					nvgRoundedRect(args.vg, abx[i] - tw / 2 - 3, 214, tw + 6, 12, 3);
+					nvgFillColor(args.vg, bg);
+					nvgFill(args.vg);
+					nvgFillColor(args.vg, nvgRGB(0x6e, 0xe7, 0xa8));
+					nvgText(args.vg, abx[i], 220, encValues[4 + i], NULL);
+				}
 			}
 			else {
 				nvgFillColor(args.vg, nvgRGB(0x90, 0x94, 0x98));
@@ -778,6 +884,9 @@ struct VibeWidget : ModuleWidget {
 			menu->addChild(createMenuLabel(("  " + m->getMediaFolder()).c_str()));
 
 		menu->addChild(new MenuSeparator);
+		menu->addChild(createBoolMenuItem("Move the display's soft-key bar onto the F1-F6 buttons", "",
+			[m]() { return m->softkeysOnButtons; },
+			[m](bool on) { m->softkeysOnButtons = on; }));
 		menu->addChild(createBoolMenuItem("Show navigation buttons (ENTER RETURN LEFT MENU RIGHT)", "",
 			[m]() { return m->showNavKeys; },
 			[m](bool show) { m->showNavKeys = show; }));

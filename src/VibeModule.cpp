@@ -330,6 +330,7 @@ json_t* VibeModule::dataToJson() {
 	json_object_set_new(root, "firmwarePath", json_string(firmwarePath.c_str()));
 	json_object_set_new(root, "mediaFolder", json_string(mediaFolder.c_str()));
 	json_object_set_new(root, "showNavKeys", json_boolean(showNavKeys));
+	json_object_set_new(root, "softkeysOnButtons", json_boolean(softkeysOnButtons));
 	return root;
 }
 
@@ -340,6 +341,9 @@ void VibeModule::dataFromJson(json_t* root) {
 	json_t* snk = json_object_get(root, "showNavKeys");
 	if (snk)
 		showNavKeys = json_is_true(snk);
+	json_t* skb = json_object_get(root, "softkeysOnButtons");
+	if (skb)
+		softkeysOnButtons = json_is_true(skb);
 	json_t* fw = json_object_get(root, "firmwarePath");
 	if (fw && json_is_string(fw)) {
 		std::string p = json_string_value(fw);

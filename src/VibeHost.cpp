@@ -980,6 +980,7 @@ void Host::drawSnapshot() {
 		}
 	}
 	f.valid = true;
+	f.seq = ++frameSeq_;
 	{
 		std::lock_guard<std::mutex> lock(frameMutex_);
 		frame_ = f;

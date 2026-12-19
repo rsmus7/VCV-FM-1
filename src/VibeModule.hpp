@@ -51,6 +51,9 @@ public:
 
 	std::string firmwarePath;
 	bool showNavKeys = false;   // ENTER RETURN LEFT MENU RIGHT buttons (hidden by default)
+	bool softkeysOnButtons = true;   // the display's bottom soft-key bar moves onto F1–F6 (and out of the display)
+	int barNvg = -1;             // NVG image of the soft-key bar (built by the widget's draw)
+	uint32_t barVersion = 0;     // frame seq the bar image was built from
 
 	void process(const ProcessArgs& args) override;
 	void onSampleRateChange() override;

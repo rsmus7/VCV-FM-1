@@ -99,6 +99,7 @@ struct Frame {
 	char linkPage[20];   // SDK 24 Link: what the page and the encoders are now
 	char linkName[kEncCount][12];
 	char linkValue[kEncCount][12];
+	uint32_t seq = 0;    // bumped with every new snapshot
 	bool valid = false;
 };
 
@@ -190,6 +191,7 @@ private:
 	std::atomic<bool> wantRestart_{false};
 	bool mediaSourcesSent_ = false;
 	int64_t lastDrawFrame_ = -1000000;
+	uint32_t frameSeq_ = 0;
 
 	// lock-free SPSC ring for UI -> audio events
 	static constexpr int kEventRingSize = 1024;
