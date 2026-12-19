@@ -115,6 +115,7 @@ public:
 	bool ok() const { return ok_; }
 	int sdkVersion() const { return sdk_; }
 	const std::string& firmwareId() const { return fwid_; }
+	const std::string& firmwareName() const { return fwDisplay_; }   // base name without path/extension, for display
 
 	// --- UI thread: queue an event; processed between audio blocks.
 	void pushEvent(const Event& e);
@@ -183,6 +184,7 @@ private:
 	bool ok_ = false;
 	int sdk_ = 0;
 	std::string fwid_;
+	std::string fwDisplay_;
 	std::string storeDir_;
 	std::string mediaDir_;
 	bool playing_ = false;

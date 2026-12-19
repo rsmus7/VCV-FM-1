@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 
 namespace vibe {
 
@@ -378,14 +379,13 @@ struct VibeKey : ParamWidget {
 			nvgTextAlign(args.vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
 			nvgText(args.vg, 2, 1, num, NULL);
 		}
-		if (!isPad && btnId <= kBtnF6 && module && module->softkeysOnButtons && module->barNvg >= 0 && module->frameCache.valid) {
+		if (!isPad && btnId <= kBtnF6 && module && module->softkeyBarActive() && module->barNvg >= 0 && module->frameCache.valid) {
 			// the firmware's own soft key: the slot's pixels from the display's
 			// bottom bar (caption and on/off state included)
-			float w = 480.f * box.size.x / 80.f;
-			float h = 38.f * box.size.y / 38.f;
+			float sc = box.size.x / (float)module->slotW[btnId];
 			nvgBeginPath(args.vg);
 			nvgRoundedRect(args.vg, 0, 0, box.size.x, box.size.y, 5);
-			NVGpaint p = nvgImagePattern(args.vg, -(float)btnId * box.size.x, 0, w, h, 0, module->barNvg, 1.0f);
+			NVGpaint p = nvgImagePattern(args.vg, -(float)module->slotX[btnId] * sc, 0, 480.f * sc, box.size.y, 0, module->barNvg, 1.0f);
 			nvgFillPaint(args.vg, p);
 			nvgFill(args.vg);
 			nvgStrokeWidth(args.vg, 1);
@@ -569,7 +569,7 @@ struct VibeWidget : ModuleWidget {
 	VibeKeyboard* keyboard = nullptr;
 	std::vector<VibeKey*> navKeys;
 	bool navShown = false;
-	bool barLayout = false;   // layout matches softkeysOnButtons
+	bool barLayout = false;   // layout matches softkeyBarActive()
 	std::vector<uint32_t> barRgba;
 
 	VibeWidget(VibeModule* m) : module(m) {
@@ -669,7 +669,7 @@ struct VibeWidget : ModuleWidget {
 	// two layouts: with the soft-key bar on the F1–F6 buttons the display is
 	// shorter and the button rows sit higher
 	void layout() {
-		bool bar = module ? module->softkeysOnButtons : true;
+		bool bar = module ? module->softkeyBarActive() : true;
 		barLayout = bar;
 		if (!display)
 			return;
@@ -697,7 +697,7 @@ struct VibeWidget : ModuleWidget {
 				b->setVisible(show);
 			navShown = show;
 		}
-		bool bar = module ? module->softkeysOnButtons : true;
+		bool bar = module ? module->softkeyBarActive() : true;
 		if (bar != barLayout)
 			layout();
 		ModuleWidget::step();
@@ -712,17 +712,125 @@ struct VibeWidget : ModuleWidget {
 		ModuleWidget::draw(args);
 	}
 
+	// does the strip look like a soft-key bar (a few blocks of buttons on a
+	// quiet background), and where do its six captions sit?
+	static bool detectSoftkeyBar(const Frame& f, int* slotX, int* slotW) {
+		const int barY = kDisplayH - 38;
+		// dominant color of the strip
+		std::map<uint16_t, int> cnt;
+		for (int y = barY; y < kDisplayH; y++)
+			for (int x = 0; x < kDisplayW; x += 2)
+				cnt[f.fb[y * kDisplayW + x]]++;
+		uint16_t bg = 0;
+		int bgN = 0;
+		for (auto& kv : cnt)
+			if (kv.second > bgN) {
+				bgN = kv.second;
+				bg = kv.first;
+			}
+		auto diff = [](uint16_t a, uint16_t b) {
+			int dr = (int)(((a >> 11) & 0x1F) - ((b >> 11) & 0x1F));
+			int dg = (int)(((a >> 5) & 0x3F) - ((b >> 5) & 0x3F));
+			int db = (int)((a & 0x1F) - (b & 0x1F));
+			dr = dr < 0 ? -dr : dr;
+			dg = dg < 0 ? -dg : dg;
+			db = db < 0 ? -db : db;
+			return dr > 9 || dg > 12 || db > 9;   // ~28/255 in each channel
+		};
+		uint8_t act[kDisplayW] = {0};
+		for (int x = 0; x < kDisplayW; x++) {
+			int a = 0;
+			for (int y = barY; y < kDisplayH; y++)
+				if (diff(f.fb[y * kDisplayW + x], bg))
+					a++;
+			act[x] = (uint8_t)(a >= 6 ? 1 : 0);
+		}
+		// runs of active columns, tiny gaps merged (real bars have ~6 px gaps)
+		std::vector<int> starts, widths;
+		int run = -1, gap = 0;
+		for (int x = 0; x <= kDisplayW; x++) {
+			bool on = x < kDisplayW && act[x];
+			if (on && run < 0) {
+				run = x;
+				gap = 0;
+			}
+			else if (on) {
+				gap = 0;
+			}
+			else if (run >= 0) {
+				gap++;
+				if (gap > 4 || x == kDisplayW) {
+					int w = x - gap - run + 1;
+					if (w >= 20 && w <= 120) {
+						starts.push_back(run);
+						widths.push_back(w);
+					}
+					run = -1;
+				}
+			}
+		}
+		int n = (int)starts.size();
+		if (n < 4 || n > 8)
+			return false;
+		// assign the runs to the six expected slots by their centers
+		int xs[6], ws[6];
+		bool got[6] = {false};
+		for (int i = 0; i < 6; i++) {
+			xs[i] = i * 80;
+			ws[i] = 80;
+		}
+		for (int r = 0; r < n; r++) {
+			int c = starts[r] + widths[r] / 2;
+			int best = -1, bestD = 1 << 30;
+			for (int i = 0; i < 6; i++) {
+				int d = c - (i * 80 + 40);
+				if (d < 0)
+					d = -d;
+				if (d < bestD) {
+					bestD = d;
+					best = i;
+				}
+			}
+			if (best >= 0 && bestD <= 45 && (!got[best] || widths[r] > ws[best])) {
+				got[best] = true;
+				xs[best] = starts[r] - 4 < 0 ? 0 : starts[r] - 4;
+				ws[best] = widths[r] + 8 > 120 ? 120 : widths[r] + 8;
+				if (xs[best] + ws[best] > kDisplayW)
+					ws[best] = kDisplayW - xs[best];
+			}
+		}
+		int assigned = 0;
+		for (int i = 0; i < 6; i++)
+			assigned += got[i];
+		if (assigned < 4)
+			return false;
+		for (int i = 0; i < 6; i++) {
+			slotX[i] = xs[i];
+			slotW[i] = ws[i];
+		}
+		return true;
+	}
+
 	// the display's bottom bar (480 x 38) as one image for the F1–F6 buttons
 	void updateSoftkeyBar(NVGcontext* vg) {
-		if (!module->softkeysOnButtons || !module->frameCache.valid || module->frameCache.seq == module->barVersion) {
-			if (!module->softkeysOnButtons && module->barNvg >= 0) {
+		const Frame& f = module->frameCache;
+		if (!module->softkeyBarActive() || !f.valid || f.seq == module->barVersion) {
+			if (!module->softkeyBarActive() && module->barNvg >= 0) {
 				nvgDeleteImage(vg, module->barNvg);
 				module->barNvg = -1;
 			}
 			return;
 		}
-		module->barVersion = module->frameCache.seq;
-		const Frame& f = module->frameCache;
+		// in auto mode decide once per firmware load (after a few frames) whether
+		// the strip is a soft-key bar at all; if not, show the full display instead
+		if (module->softkeyBarMode == 0 && module->barDetected < 0) {
+			if (f.seq < 6)
+				return;
+			module->barDetected = detectSoftkeyBar(f, module->slotX, module->slotW) ? 1 : 0;
+			if (module->barDetected == 0)
+				return;
+		}
+		module->barVersion = f.seq;
 		const int barY = kDisplayH - 38;
 		barRgba.resize(kDisplayW * 38);
 		for (int y = 0; y < 38; y++) {
@@ -748,7 +856,7 @@ struct VibeWidget : ModuleWidget {
 		nvgFillColor(args.vg, nvgRGB(0x80, 0x84, 0x88));
 		nvgFontSize(args.vg, 10);
 		if (module && module->host.ok())
-			nvgText(args.vg, 130, 15, module->host.firmwareId().c_str(), NULL);
+			nvgText(args.vg, 130, 15, module->host.firmwareName().c_str(), NULL);
 
 		// encoder labels: the firmware's Link names (SDK 24) when it says them,
 		// otherwise the static hardware names
@@ -884,9 +992,15 @@ struct VibeWidget : ModuleWidget {
 			menu->addChild(createMenuLabel(("  " + m->getMediaFolder()).c_str()));
 
 		menu->addChild(new MenuSeparator);
-		menu->addChild(createBoolMenuItem("Move the display's soft-key bar onto the F1-F6 buttons", "",
-			[m]() { return m->softkeysOnButtons; },
-			[m](bool on) { m->softkeysOnButtons = on; }));
+		menu->addChild(createMenuLabel("Soft-key bar on F1-F6"));
+		static const char* barModes[3] = {"Auto (detect in the display)", "Always on", "Off (full display)"};
+		for (int i = 0; i < 3; i++) {
+			int mode = i;
+			std::string label = (m->softkeyBarMode == mode ? std::string("• ") : std::string("  ")) + barModes[i];
+			menu->addChild(createMenuItem(label, "", [m, mode]() {
+				m->softkeyBarMode = mode;
+			}));
+		}
 		menu->addChild(createBoolMenuItem("Show navigation buttons (ENTER RETURN LEFT MENU RIGHT)", "",
 			[m]() { return m->showNavKeys; },
 			[m](bool show) { m->showNavKeys = show; }));

@@ -80,6 +80,9 @@ void VibeModule::loadFirmware(const std::string& path) {
 	ensureStoreDir();
 	host.transportTempo(120.f);
 	inLen_ = outPos_ = outLen_ = 0;
+	// re-run the soft-key bar detection for the new firmware
+	barDetected = -1;
+	barVersion = 0;
 }
 
 void VibeModule::onSampleRateChange() {
@@ -330,7 +333,7 @@ json_t* VibeModule::dataToJson() {
 	json_object_set_new(root, "firmwarePath", json_string(firmwarePath.c_str()));
 	json_object_set_new(root, "mediaFolder", json_string(mediaFolder.c_str()));
 	json_object_set_new(root, "showNavKeys", json_boolean(showNavKeys));
-	json_object_set_new(root, "softkeysOnButtons", json_boolean(softkeysOnButtons));
+	json_object_set_new(root, "softkeyBarMode", json_integer(softkeyBarMode));
 	return root;
 }
 
@@ -341,9 +344,15 @@ void VibeModule::dataFromJson(json_t* root) {
 	json_t* snk = json_object_get(root, "showNavKeys");
 	if (snk)
 		showNavKeys = json_is_true(snk);
-	json_t* skb = json_object_get(root, "softkeysOnButtons");
-	if (skb)
-		softkeysOnButtons = json_is_true(skb);
+	json_t* sbm = json_object_get(root, "softkeyBarMode");
+	if (sbm && json_is_integer(sbm))
+		softkeyBarMode = (int)json_integer_value(sbm);
+	else {
+		// pre-2.0.14 saved a bool
+		json_t* skb = json_object_get(root, "softkeysOnButtons");
+		if (skb)
+			softkeyBarMode = json_is_true(skb) ? 1 : 2;
+	}
 	json_t* fw = json_object_get(root, "firmwarePath");
 	if (fw && json_is_string(fw)) {
 		std::string p = json_string_value(fw);

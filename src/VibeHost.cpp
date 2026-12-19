@@ -704,6 +704,18 @@ bool Host::loadWasm(const std::string& path, std::string* error) {
 	fwid_ = stem;
 	impl->fwName = stem;
 
+	// display name: the file's base name without its extension (Windows paths too)
+	std::string disp = path;
+	slash = disp.find_last_of("/\\");
+	if (slash != std::string::npos)
+		disp = disp.substr(slash + 1);
+	dot = disp.find_last_of('.');
+	if (dot != std::string::npos)
+		disp = disp.substr(0, dot);
+	if (disp.empty())
+		disp = stem;
+	fwDisplay_ = disp;
+
 	readParams();
 	ok_ = true;
 	mediaSourcesSent_ = false;
