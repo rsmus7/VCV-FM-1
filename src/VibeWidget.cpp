@@ -757,27 +757,25 @@ struct VibeWidget : ModuleWidget {
 	// the display's bottom bar (480 x 38) as one image for the F1–F6 buttons
 	void updateSoftkeyBar(NVGcontext* vg) {
 		const Frame& f = module->frameCache;
+		// in auto mode decide whether the strip is a soft-key bar at all —
+		// run before the early return so the detection also runs while the
+		// bar is not shown. Many firmwares only draw their bar once their
+		// page is up (the first frames show a splash), so a "no bar" verdict
+		// is re-checked every ~2 s until a bar shows up; a found bar is kept.
+		if (module->softkeyBarMode == 0 && module->barDetected != 1 && f.valid
+			&& f.seq >= 6 && f.seq != module->barVersion) {
+			if (!(module->barDetected == 0 && f.seq - module->barVersion < 120)) {
+				module->barDetected = detectSoftkeyBar(f, module->slotX, module->slotW) ? 1 : 0;
+				if (module->barDetected == 0)
+					module->barVersion = f.seq;   // throttle the next check
+			}
+		}
 		if (!module->softkeyBarActive() || !f.valid || f.seq == module->barVersion) {
 			if (!module->softkeyBarActive() && module->barNvg >= 0) {
 				nvgDeleteImage(vg, module->barNvg);
 				module->barNvg = -1;
 			}
 			return;
-		}
-		// in auto mode decide per firmware load whether the strip is a soft-key
-		// bar at all. Many firmwares only draw their bar once their page is up
-		// (the first frames show a splash), so a "no bar" verdict is re-checked
-		// every ~2 s until a bar shows up; a found bar is never un-detected.
-		if (module->softkeyBarMode == 0 && module->barDetected != 1) {
-			if (f.seq < 6)
-				return;
-			if (module->barDetected == 0 && f.seq - module->barVersion < 120)
-				return;
-			module->barDetected = detectSoftkeyBar(f, module->slotX, module->slotW) ? 1 : 0;
-			if (module->barDetected == 0) {
-				module->barVersion = f.seq;
-				return;
-			}
 		}
 		module->barVersion = f.seq;
 		const int barY = kDisplayH - 38;

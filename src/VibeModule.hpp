@@ -164,7 +164,19 @@ public:
 	uint32_t barVersion = 0;     // frame seq the bar image was built from (also: the last failed detection check)
 
 	bool softkeyBarActive() const {
-		return softkeyBarMode == 1 || (softkeyBarMode == 0 && barDetected != 0);
+		if (softkeyBarMode == 1)
+			return true;
+		if (softkeyBarMode == 2)
+			return false;
+		// auto: a firmware that names its soft keys (vibe_label) gets text
+		// buttons and keeps its full display - the bottom strip of such
+		// firmwares is page content (parameter rows), not a caption bar.
+		// Only label-less firmwares (captions drawn only as pixels) use the
+		// detected bar.
+		for (int i = 0; i < 6; i++)
+			if (frameCache.labels[i][0])
+				return false;
+		return barDetected == 1;
 	}
 
 	void process(const ProcessArgs& args) override;
