@@ -83,6 +83,8 @@ void VibeModule::loadFirmware(const std::string& path) {
 	// re-run the soft-key bar detection for the new firmware
 	barDetected = -1;
 	barVersion = 0;
+	barCheck = 0;
+	barStreak = 0;
 }
 
 void VibeModule::onSampleRateChange() {

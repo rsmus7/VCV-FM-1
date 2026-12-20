@@ -16,9 +16,9 @@ static NVGcolor rgb(uint32_t c) {
 }
 
 static const char* kBtnNames[kBtnCount] = {
-	"F1", "F2", "F3", "F4", "F5", "F6",
+	"SEQ", "GLO", "SAVE", "ALGO-", "ALGO+", "F6",
 	"SHIFT", "OCT-", "OCT+", "ENTER",
-	"FX", "Sel", "Env", "LFO", "ARP", "Edit",
+	"FX", "SEL", "ENV", "LFO", "ARP", "EDIT",
 	"RETURN", "HOME", "LEFT", "MENU", "RIGHT",
 	"REC", "STOP", "PLAY", "DATA",
 };
@@ -771,16 +771,24 @@ struct VibeWidget : ModuleWidget {
 		const Frame& f = module->frameCache;
 		// in auto mode decide whether the strip is a soft-key bar at all —
 		// run before the early return so the detection also runs while the
-		// bar is not shown. Many firmwares only draw their bar once their
-		// page is up (the first frames show a splash), so a "no bar" verdict
-		// is re-checked every ~2 s until a bar shows up; a found bar is kept.
-		if (module->softkeyBarMode == 0 && module->barDetected != 1 && f.valid
-			&& f.seq >= 6 && f.seq != module->barVersion) {
-			if (!(module->barDetected == 0 && f.seq - module->barVersion < 120)) {
-				module->barDetected = detectSoftkeyBar(f, module->slotX, module->slotW) ? 1 : 0;
-				if (module->barDetected == 0)
-					module->barVersion = f.seq;   // throttle the next check
-			}
+		// bar is not shown. The verdict is never sticky: a page whose bottom
+		// strip is ordinary content (parameter rows, splash screens) must
+		// not lock the plugin into bar mode, and a real bar that only shows
+		// up once a page is up must still be found. Hysteresis on both
+		// sides keeps a single odd frame from flipping the layout.
+		if (module->softkeyBarMode == 0 && f.valid && f.seq >= 6
+			&& f.seq != module->barCheck
+			&& (module->barCheck == 0 || f.seq - module->barCheck >= 120)) {
+			module->barCheck = f.seq;
+			bool bar = detectSoftkeyBar(f, module->slotX, module->slotW);
+			int streak = module->barStreak;
+			streak = bar ? (streak > 0 ? streak + 1 : 1)
+				: (streak < 0 ? streak - 1 : -1);
+			module->barStreak = streak;
+			if (streak >= 2)
+				module->barDetected = 1;
+			else if (module->barDetected == 1 ? streak <= -3 : streak <= -2)
+				module->barDetected = 0;
 		}
 		if (!module->softkeyBarActive() || !f.valid || f.seq == module->barVersion) {
 			if (!module->softkeyBarActive() && module->barNvg >= 0) {

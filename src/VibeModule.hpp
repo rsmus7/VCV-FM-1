@@ -167,7 +167,9 @@ public:
 	int slotX[6] = {0, 80, 160, 240, 320, 400};   // per soft key: the caption's source column range
 	int slotW[6] = {80, 80, 80, 80, 80, 80};
 	int barNvg = -1;             // NVG image of the soft-key bar (built by the widget's draw)
-	uint32_t barVersion = 0;     // frame seq the bar image was built from (also: the last failed detection check)
+	uint32_t barVersion = 0;     // frame seq the bar image was built from
+	uint32_t barCheck = 0;       // frame seq of the last detection check (throttle)
+	int barStreak = 0;           // consecutive detection verdicts: >0 bar, <0 no bar
 	bool slotEmpty[6] = {};      // per key: the copied slot pixels are flat (no caption)
 
 	bool softkeyBarActive() const {
