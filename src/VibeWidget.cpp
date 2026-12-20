@@ -34,6 +34,11 @@ static const int kRow3[11] = {kBtnK1, kBtnK2, kBtnK3, kBtnK4, kBtnK5, kBtnK6, kB
 // ENV green, LFO blue, ARP maroon, EDIT purple)
 static const uint32_t kKColor[6] = {0x4e6f92, 0x6e6f4e, 0x3f7a52, 0x50659a, 0x7a4444, 0x5c4a6e};
 
+// jack geometry: three columns centered under the SELECT / PRESET / ALGO
+// knobs, four ports each, labels centered above every port
+static const float kJackX[3] = {436.f, 486.f, 536.f};
+static const float kJackY[4] = {260.f, 294.f, 328.f, 362.f};
+
 static NVGcolor dim(NVGcolor c, float f) {
 	c.r *= f;
 	c.g *= f;
@@ -674,9 +679,10 @@ struct VibeWidget : ModuleWidget {
 
 		layout();
 
-		// encoders: E1-E4 column right of the display, A / B / DATA row below
+		// encoders: K1-K4 column centered above the PRESET knob,
+		// SELECT / PRESET / ALGO row below the display
 		for (int i = 0; i < 4; i++) {
-			VibeEncoder* e = createWidget<VibeEncoder>(Vec(470 - 17, 45 + i * 45 - 17));
+			VibeEncoder* e = createWidget<VibeEncoder>(Vec(486 - 17, 45 + i * 45 - 17));
 			e->module = m;
 			e->encId = i;
 			addChild(e);
@@ -691,19 +697,20 @@ struct VibeWidget : ModuleWidget {
 			}
 		}
 
-		// jacks: inputs left column, V/OCT + gate middle, outputs right column
-		addInput(createInputCentered<PJ301MPort>(Vec(430, 254), m, VibeModule::INL_INPUT));
-		addInput(createInputCentered<PJ301MPort>(Vec(430, 278), m, VibeModule::INR_INPUT));
-		addInput(createInputCentered<PJ301MPort>(Vec(430, 302), m, VibeModule::PEDAL_INPUT));
-		addInput(createInputCentered<PJ301MPort>(Vec(430, 326), m, VibeModule::SYNC_INPUT));
-		addInput(createInputCentered<PJ301MPort>(Vec(430, 350), m, VibeModule::MIDI_INPUT));
-		addInput(createInputCentered<PJ301MPort>(Vec(478, 254), m, VibeModule::VOCT_INPUT));
-		addInput(createInputCentered<PJ301MPort>(Vec(478, 278), m, VibeModule::GATE_INPUT));
-		addOutput(createOutputCentered<PJ301MPort>(Vec(526, 254), m, VibeModule::OUTL_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(Vec(526, 278), m, VibeModule::OUTR_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(Vec(526, 302), m, VibeModule::CV_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(Vec(526, 326), m, VibeModule::GATE_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(Vec(526, 350), m, VibeModule::MIDI_OUTPUT));
+		// jacks: three columns centered under the SELECT / PRESET / ALGO
+		// knobs, four ports each, their labels sit centered above them
+		addInput(createInputCentered<PJ301MPort>(Vec(kJackX[0], kJackY[0]), m, VibeModule::INL_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(kJackX[0], kJackY[1]), m, VibeModule::INR_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(kJackX[0], kJackY[2]), m, VibeModule::PEDAL_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(kJackX[0], kJackY[3]), m, VibeModule::SYNC_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(kJackX[1], kJackY[0]), m, VibeModule::VOCT_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(kJackX[1], kJackY[1]), m, VibeModule::GATE_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(kJackX[1], kJackY[2]), m, VibeModule::MIDI_INPUT));
+		addOutput(createOutputCentered<PJ301MPort>(Vec(kJackX[1], kJackY[3]), m, VibeModule::MIDI_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(Vec(kJackX[2], kJackY[0]), m, VibeModule::OUTL_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(Vec(kJackX[2], kJackY[1]), m, VibeModule::OUTR_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(Vec(kJackX[2], kJackY[2]), m, VibeModule::CV_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(Vec(kJackX[2], kJackY[3]), m, VibeModule::GATE_OUTPUT));
 	}
 
 	// two layouts: with the soft-key bar on the F1–F6 buttons the display is
@@ -865,20 +872,18 @@ struct VibeWidget : ModuleWidget {
 
 		nvgFontSize(args.vg, 8);
 		nvgTextAlign(args.vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-		static const char* kStaticE[4] = {"E1", "E2", "E3", "E4"};
+		static const char* kStaticE[4] = {"K1", "K2", "K3", "K4"};
 		for (int i = 0; i < 4; i++) {
 			float y = 45 + i * 45;
 			if (hasLink && encNames[i][0]) {
 				nvgFillColor(args.vg, nvgRGB(0xb8, 0xbc, 0xc0));
-				nvgText(args.vg, 494, y - 8, encNames[i], NULL);
+				nvgText(args.vg, 509, y - 6, encNames[i], NULL);
 				nvgFillColor(args.vg, nvgRGB(0x6e, 0xe7, 0xa8));
-				nvgText(args.vg, 494, y + 9, encValues[i], NULL);
+				nvgText(args.vg, 509, y + 8, encValues[i], NULL);
 			}
 			else {
 				nvgFillColor(args.vg, nvgRGB(0x90, 0x94, 0x98));
-				nvgTextAlign(args.vg, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
-				nvgText(args.vg, 440, y, kStaticE[i], NULL);
-				nvgTextAlign(args.vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+				nvgText(args.vg, 509, y, kStaticE[i], NULL);
 			}
 		}
 		nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
@@ -910,22 +915,18 @@ struct VibeWidget : ModuleWidget {
 			}
 		}
 
-		// jack labels: close to their jack, clear of the button rows and the
-		// keyboard (button rows end at x=376, the keyboard at x=370)
+		// jack names: centered above each port, one column under each knob
 		nvgFillColor(args.vg, nvgRGB(0x90, 0x94, 0x98));
-		nvgFontSize(args.vg, 8);
-		nvgTextAlign(args.vg, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
-		const char* inNames[5] = {"IN L", "IN R", "PEDAL", "SYNC", "MIDI IN"};
-		for (int i = 0; i < 5; i++)
-			nvgText(args.vg, 422, 254 + i * 24, inNames[i], NULL);
 		nvgFontSize(args.vg, 7);
-		nvgText(args.vg, 462, 254, "V/OCT", NULL);
-		nvgText(args.vg, 462, 278, "GATE", NULL);
-		nvgFontSize(args.vg, 8);
-		nvgTextAlign(args.vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-		const char* outNames[5] = {"OUT L", "OUT R", "CV", "GATE", "MIDI OUT"};
-		for (int i = 0; i < 5; i++)
-			nvgText(args.vg, 540, 254 + i * 24, outNames[i], NULL);
+		nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+		static const char* jackNames[3][4] = {
+			{"IN L", "IN R", "PEDAL", "SYNC"},
+			{"V/OCT", "GATE", "MIDI IN", "MIDI OUT"},
+			{"OUT L", "OUT R", "CV", "GATE"},
+		};
+		for (int c = 0; c < 3; c++)
+			for (int r = 0; r < 4; r++)
+				nvgText(args.vg, kJackX[c], kJackY[r] - 17, jackNames[c][r], NULL);
 	}
 
 	void drawLayer(const DrawArgs& args, int layer) override {

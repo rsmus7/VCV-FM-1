@@ -23,5 +23,5 @@
 
   <!-- right column separators -->
   <line x1="422" y1="20" x2="422" y2="360" stroke="#26272b" stroke-width="1"/>
-  <line x1="422" y1="244" x2="590" y2="244" stroke="#26272b" stroke-width="1"/>
+  <line x1="422" y1="232" x2="590" y2="232" stroke="#26272b" stroke-width="1"/>
 </svg>
