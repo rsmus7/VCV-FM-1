@@ -168,23 +168,21 @@ public:
 	int slotW[6] = {80, 80, 80, 80, 80, 80};
 	int barNvg = -1;             // NVG image of the soft-key bar (built by the widget's draw)
 	uint32_t barVersion = 0;     // frame seq the bar image was built from
-	uint32_t barCheck = 0;       // frame seq of the last detection check (throttle)
+	double barCheckTime = 0;     // wall time of the last detection check (throttle)
 	int barStreak = 0;           // consecutive detection verdicts: >0 bar, <0 no bar
 	bool slotEmpty[6] = {};      // per key: the copied slot pixels are flat (no caption)
 
 	bool softkeyBarActive() const {
-		if (softkeyBarMode == 1)
-			return true;
 		if (softkeyBarMode == 2)
 			return false;
-		// auto: a firmware that names its soft keys (vibe_label) gets text
-		// buttons and keeps its full display - the bottom strip of such
-		// firmwares is page content (parameter rows), not a caption bar.
-		// Only label-less firmwares (captions drawn only as pixels) use the
-		// detected bar.
+		// a firmware that names its keys (vibe_label) gets text buttons in
+		// every bar mode, like the VSTi UI - only label-less firmwares
+		// (captions drawn only as pixels) use the detected bar
 		for (int i = 0; i < 6; i++)
 			if (frameCache.labels[i][0] > ' ')
 				return false;
+		if (softkeyBarMode == 1)
+			return true;
 		return barDetected == 1;
 	}
 

@@ -682,7 +682,7 @@ struct VibeWidget : ModuleWidget {
 		// encoders: K1-K4 column centered above the PRESET knob,
 		// SELECT / PRESET / ALGO row below the display
 		for (int i = 0; i < 4; i++) {
-			VibeEncoder* e = createWidget<VibeEncoder>(Vec(486 - 17, 45 + i * 45 - 17));
+			VibeEncoder* e = createWidget<VibeEncoder>(Vec(486 - 17, 42 + i * 42 - 17));
 			e->module = m;
 			e->encId = i;
 			addChild(e);
@@ -699,18 +699,18 @@ struct VibeWidget : ModuleWidget {
 
 		// jacks: three columns centered under the SELECT / PRESET / ALGO
 		// knobs, four ports each, their labels sit centered above them
-		addInput(createInputCentered<PJ301MPort>(Vec(kJackX[0], kJackY[0]), m, VibeModule::INL_INPUT));
-		addInput(createInputCentered<PJ301MPort>(Vec(kJackX[0], kJackY[1]), m, VibeModule::INR_INPUT));
-		addInput(createInputCentered<PJ301MPort>(Vec(kJackX[0], kJackY[2]), m, VibeModule::PEDAL_INPUT));
-		addInput(createInputCentered<PJ301MPort>(Vec(kJackX[0], kJackY[3]), m, VibeModule::SYNC_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(kJackX[0], kJackY[0]), m, VibeModule::PEDAL_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(kJackX[0], kJackY[1]), m, VibeModule::SYNC_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(kJackX[0], kJackY[2]), m, VibeModule::INL_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(kJackX[0], kJackY[3]), m, VibeModule::INR_INPUT));
 		addInput(createInputCentered<PJ301MPort>(Vec(kJackX[1], kJackY[0]), m, VibeModule::VOCT_INPUT));
 		addInput(createInputCentered<PJ301MPort>(Vec(kJackX[1], kJackY[1]), m, VibeModule::GATE_INPUT));
 		addInput(createInputCentered<PJ301MPort>(Vec(kJackX[1], kJackY[2]), m, VibeModule::MIDI_INPUT));
 		addOutput(createOutputCentered<PJ301MPort>(Vec(kJackX[1], kJackY[3]), m, VibeModule::MIDI_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(Vec(kJackX[2], kJackY[0]), m, VibeModule::OUTL_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(Vec(kJackX[2], kJackY[1]), m, VibeModule::OUTR_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(Vec(kJackX[2], kJackY[2]), m, VibeModule::CV_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(Vec(kJackX[2], kJackY[3]), m, VibeModule::GATE_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(Vec(kJackX[2], kJackY[0]), m, VibeModule::CV_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(Vec(kJackX[2], kJackY[1]), m, VibeModule::GATE_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(Vec(kJackX[2], kJackY[2]), m, VibeModule::OUTL_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(Vec(kJackX[2], kJackY[3]), m, VibeModule::OUTR_OUTPUT));
 	}
 
 	// two layouts: with the soft-key bar on the F1–F6 buttons the display is
@@ -781,21 +781,24 @@ struct VibeWidget : ModuleWidget {
 		// bar is not shown. The verdict is never sticky: a page whose bottom
 		// strip is ordinary content (parameter rows, splash screens) must
 		// not lock the plugin into bar mode, and a real bar that only shows
-		// up once a page is up must still be found. Hysteresis on both
-		// sides keeps a single odd frame from flipping the layout.
-		if (module->softkeyBarMode == 0 && f.valid && f.seq >= 6
-			&& f.seq != module->barCheck
-			&& (module->barCheck == 0 || f.seq - module->barCheck >= 120)) {
-			module->barCheck = f.seq;
-			bool bar = detectSoftkeyBar(f, module->slotX, module->slotW);
-			int streak = module->barStreak;
-			streak = bar ? (streak > 0 ? streak + 1 : 1)
-				: (streak < 0 ? streak - 1 : -1);
-			module->barStreak = streak;
-			if (streak >= 2)
-				module->barDetected = 1;
-			else if (module->barDetected == 1 ? streak <= -3 : streak <= -2)
-				module->barDetected = 0;
+		// up once a page is up must still be found. The display seq only
+		// ticks when the firmware redraws (~26/s), so the check is
+		// throttled in wall time; hysteresis on both sides keeps a single
+		// odd frame from flipping the layout.
+		if (module->softkeyBarMode == 0 && f.valid && f.seq >= 6) {
+			double now = rack::system::getTime();
+			if (now - module->barCheckTime >= 1.0) {
+				module->barCheckTime = now;
+				bool bar = detectSoftkeyBar(f, module->slotX, module->slotW);
+				int streak = module->barStreak;
+				streak = bar ? (streak > 0 ? streak + 1 : 1)
+					: (streak < 0 ? streak - 1 : -1);
+				module->barStreak = streak;
+				if (streak >= 2)
+					module->barDetected = 1;
+				else if (module->barDetected == 1 ? streak <= -3 : streak <= -2)
+					module->barDetected = 0;
+			}
 		}
 		if (!module->softkeyBarActive() || !f.valid || f.seq == module->barVersion) {
 			if (!module->softkeyBarActive() && module->barNvg >= 0) {
@@ -874,7 +877,7 @@ struct VibeWidget : ModuleWidget {
 		nvgTextAlign(args.vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
 		static const char* kStaticE[4] = {"K1", "K2", "K3", "K4"};
 		for (int i = 0; i < 4; i++) {
-			float y = 45 + i * 45;
+			float y = 42 + i * 42;
 			if (hasLink && encNames[i][0]) {
 				nvgFillColor(args.vg, nvgRGB(0xb8, 0xbc, 0xc0));
 				nvgText(args.vg, 509, y - 6, encNames[i], NULL);
@@ -920,9 +923,9 @@ struct VibeWidget : ModuleWidget {
 		nvgFontSize(args.vg, 7);
 		nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 		static const char* jackNames[3][4] = {
-			{"IN L", "IN R", "PEDAL", "SYNC"},
+			{"PEDAL", "SYNC", "IN L", "IN R"},
 			{"V/OCT", "GATE", "MIDI IN", "MIDI OUT"},
-			{"OUT L", "OUT R", "CV", "GATE"},
+			{"CV", "GATE", "OUT L", "OUT R"},
 		};
 		for (int c = 0; c < 3; c++)
 			for (int r = 0; r < 4; r++)
