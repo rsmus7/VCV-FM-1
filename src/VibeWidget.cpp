@@ -18,16 +18,28 @@ static NVGcolor rgb(uint32_t c) {
 static const char* kBtnNames[kBtnCount] = {
 	"F1", "F2", "F3", "F4", "F5", "F6",
 	"SHIFT", "OCT-", "OCT+", "ENTER",
-	"FX", "Sel", "Env", "LFO", "Edit", "Glo",
+	"FX", "Sel", "Env", "LFO", "ARP", "Edit",
 	"RETURN", "HOME", "LEFT", "MENU", "RIGHT",
 	"REC", "STOP", "PLAY", "DATA",
 };
 
-// row 2 order (row 3 loses DATA: no firmware uses it)
-static const int kRow2[9] = {kBtnShift, kBtnOctDown, kBtnOctUp, kBtnEnter, kBtnReturn, kBtnHome, kBtnLeft, kBtnMenu, kBtnRight};
+// row 2: SHIFT OCT- OCT+ HOME, plus the (default hidden) nav keys
+// ENTER RETURN MENU; LEFT/RIGHT sit in the transport row (row 3)
+static const int kRow2[7] = {kBtnShift, kBtnOctDown, kBtnOctUp, kBtnEnter, kBtnReturn, kBtnHome, kBtnMenu};
 
-// accent colors for the six color keys (label text)
-static const uint32_t kKColor[6] = {0xe8a33d, 0xd8d05a, 0x7dcf7d, 0x64b8e8, 0xc084e8, 0xe87474};
+// transport row: LEFT REC STOP PLAY RIGHT (like the VSTi UI)
+static const int kRow3[11] = {kBtnK1, kBtnK2, kBtnK3, kBtnK4, kBtnK5, kBtnK6, kBtnLeft, kBtnRec, kBtnStop, kBtnPlay, kBtnRight};
+
+// color keys: muted fills matching the VSTi UI (FX blue, SEL olive,
+// ENV green, LFO blue, ARP maroon, EDIT purple)
+static const uint32_t kKColor[6] = {0x4e6f92, 0x6e6f4e, 0x3f7a52, 0x50659a, 0x7a4444, 0x5c4a6e};
+
+static NVGcolor dim(NVGcolor c, float f) {
+	c.r *= f;
+	c.g *= f;
+	c.b *= f;
+	return c;
+}
 
 // ---------------------------------------------------------------------------
 // Display
@@ -365,6 +377,17 @@ struct VibeKey : ParamWidget {
 		else
 			nvgRoundedRect(args.vg, 0, 0, box.size.x, box.size.y, 4);
 		NVGcolor base = pressed ? nvgRGB(0x8a, 0x8a, 0x90) : nvgRGB(0x3a, 0x3a, 0x40);
+		NVGcolor labelCol = pressed ? nvgRGB(0x10, 0x10, 0x10) : nvgRGB(0xc8, 0xc8, 0xcc);
+		if (!isPad && btnId >= kBtnK1 && btnId <= kBtnK6) {
+			// the color keys wear their color like the VSTi UI
+			uint32_t c = kKColor[btnId - kBtnK1];
+			base = pressed ? rgb(c) : dim(rgb(c), 0.55f);
+			labelCol = pressed ? nvgRGB(0x10, 0x10, 0x10) : nvgRGB(0xe8, 0xe8, 0xea);
+		}
+		else if (!isPad && btnId == kBtnRec && !pressed)
+			labelCol = nvgRGB(0xd0, 0x60, 0x60);
+		else if (!isPad && btnId == kBtnPlay && !pressed)
+			labelCol = nvgRGB(0x40, 0xc0, 0x80);
 		nvgFillColor(args.vg, base);
 		nvgFill(args.vg);
 		if (lit) {
@@ -409,10 +432,7 @@ struct VibeKey : ParamWidget {
 				if (lab[0])
 					label = lab;
 			}
-			uint32_t accent = 0xc8c8cc;
-			if (btnId >= kBtnK1 && btnId <= kBtnK6)
-				accent = kKColor[btnId - kBtnK1];
-			nvgFillColor(args.vg, pressed ? nvgRGB(0x10, 0x10, 0x10) : rgb(accent));
+			nvgFillColor(args.vg, labelCol);
 			nvgFontSize(args.vg, box.size.x >= 40 ? 10 : 8);
 			nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 			nvgText(args.vg, box.size.x / 2, box.size.y / 2 + 0.5f, label, NULL);
@@ -573,8 +593,8 @@ struct VibeWidget : ModuleWidget {
 	VibeModule* module;
 	VibeDisplay* display = nullptr;
 	VibeKey* fKeys[6] = {};
-	VibeKey* row2Keys[9] = {};
-	VibeKey* row3Keys[9] = {};
+	VibeKey* row2Keys[7] = {};
+	VibeKey* row3Keys[11] = {};
 	VibeKeyboard* keyboard = nullptr;
 	std::vector<VibeKey*> navKeys;
 	bool navShown = false;
@@ -603,17 +623,17 @@ struct VibeWidget : ModuleWidget {
 			addParam(b);
 		}
 
-		// row: SHIFT (latching) OCT- OCT+ HOME, plus ENTER RETURN LEFT MENU RIGHT
+		// row: SHIFT (latching) OCT- OCT+ HOME, plus ENTER RETURN MENU
 		// (hidden by default: most firmwares never use them; layout() packs the
 		// visible buttons gap-free)
-		for (int i = 0; i < 9; i++) {
+		for (int i = 0; i < 7; i++) {
 			VibeKey* b = createParam<VibeKey>(Vec(10 + i * 41, 309), m, VibeModule::BTN_F1_PARAM + (kRow2[i] - kBtnF1));
 			b->module = m;
 			b->btnId = kRow2[i];
 			b->box.size = Vec(35, 16);
 			if (kRow2[i] == kBtnShift)
 				b->latch = true;
-			if (kRow2[i] == kBtnEnter || kRow2[i] == kBtnReturn || kRow2[i] == kBtnLeft || kRow2[i] == kBtnMenu || kRow2[i] == kBtnRight) {
+			if (kRow2[i] == kBtnEnter || kRow2[i] == kBtnReturn || kRow2[i] == kBtnMenu) {
 				navKeys.push_back(b);
 				b->setVisible(m && m->showNavKeys);
 			}
@@ -622,13 +642,12 @@ struct VibeWidget : ModuleWidget {
 		}
 		navShown = m && m->showNavKeys;
 
-		// row: FX Sel Env LFO Edit Glo REC STOP PLAY (no DATA: no firmware uses it)
-		static const int row3[9] = {kBtnK1, kBtnK2, kBtnK3, kBtnK4, kBtnK5, kBtnK6, kBtnRec, kBtnStop, kBtnPlay};
-		for (int i = 0; i < 9; i++) {
-			VibeKey* b = createParam<VibeKey>(Vec(10 + i * 41, 329), m, VibeModule::BTN_F1_PARAM + (row3[i] - kBtnF1));
+		// row: the six color keys + transport LEFT REC STOP PLAY RIGHT (VSTi layout)
+		for (int i = 0; i < 11; i++) {
+			VibeKey* b = createParam<VibeKey>(Vec(10 + i * 33, 329), m, VibeModule::BTN_F1_PARAM + (kRow3[i] - kBtnF1));
 			b->module = m;
-			b->btnId = row3[i];
-			b->box.size = Vec(35, 16);
+			b->btnId = kRow3[i];
+			b->box.size = Vec(31, 16);
 			row3Keys[i] = b;
 			addParam(b);
 		}
@@ -692,13 +711,13 @@ struct VibeWidget : ModuleWidget {
 		}
 		float y2 = fy + fh + 4;
 		// row 2 gap-free: without the nav keys the four visible buttons spread
-		// over the full row, with them all nine pack tightly
+		// over the full row, with them all seven pack tightly
 		bool nav = module && module->showNavKeys;
-		float w2 = nav ? 35.f : 87.f;
-		float p2 = nav ? 41.f : 93.f;
+		float w2 = nav ? 47.f : 87.f;
+		float p2 = nav ? 53.f : 93.f;
 		int vis = 0;
-		for (int i = 0; i < 9; i++) {
-			bool isNav = kRow2[i] == kBtnEnter || kRow2[i] == kBtnReturn || kRow2[i] == kBtnLeft || kRow2[i] == kBtnMenu || kRow2[i] == kBtnRight;
+		for (int i = 0; i < 7; i++) {
+			bool isNav = kRow2[i] == kBtnEnter || kRow2[i] == kBtnReturn || kRow2[i] == kBtnMenu;
 			bool show = nav || !isNav;
 			row2Keys[i]->box.size = Vec(w2, 16);
 			row2Keys[i]->box.pos = show ? Vec(10 + vis * p2, y2) : Vec(1000.f, y2);
@@ -706,9 +725,9 @@ struct VibeWidget : ModuleWidget {
 				vis++;
 		}
 		float y3 = y2 + 20;
-		for (int i = 0; i < 9; i++) {
-			row3Keys[i]->box.pos = Vec(10 + i * 41, y3);
-			row3Keys[i]->box.size = Vec(35, 16);
+		for (int i = 0; i < 11; i++) {
+			row3Keys[i]->box.pos = Vec(10 + i * 33, y3);
+			row3Keys[i]->box.size = Vec(31, 16);
 		}
 		keyboard->box.pos = Vec(10, y3 + (bar ? 36.f : 20.f));
 	}
