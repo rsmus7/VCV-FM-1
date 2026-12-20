@@ -420,6 +420,12 @@ struct VibeKey : ParamWidget {
 			nvgStrokeWidth(args.vg, 1);
 			nvgStrokeColor(args.vg, nvgRGB(0x60, 0x60, 0x66));
 			nvgStroke(args.vg);
+			if (module->slotEmpty[btnId]) {
+				nvgFillColor(args.vg, nvgRGB(0xc8, 0xc8, 0xcc));
+				nvgFontSize(args.vg, 9);
+				nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+				nvgText(args.vg, box.size.x / 2, box.size.y / 2 + 0.5f, kBtnNames[btnId], NULL);
+			}
 			return;
 		}
 		if (!isPad) {
@@ -429,7 +435,13 @@ struct VibeKey : ParamWidget {
 				char lab[9];
 				memcpy(lab, f.labels[btnId], 8);
 				lab[8] = 0;
-				if (lab[0])
+				bool hasText = false;
+				for (char* s = lab; *s; s++)
+					if (*s > ' ' && *s < 127) {
+						hasText = true;
+						break;
+					}
+				if (hasText)
 					label = lab;
 			}
 			nvgFillColor(args.vg, labelCol);
@@ -788,6 +800,20 @@ struct VibeWidget : ModuleWidget {
 				uint8_t b = ((px & 0x1F) << 3) | ((px & 0x1F) >> 2);
 				barRgba[y * kDisplayW + x] = 0xFF000000u | (uint32_t(b) << 16) | (uint32_t(g) << 8) | r;
 			}
+		}
+		for (int i = 0; i < 6; i++) {
+			// a slot the firmware left captionless gets the static name
+			int mn = 255 * 3, mx = 0;
+			for (int y = 0; y < 38; y++)
+				for (int x = module->slotX[i]; x < module->slotX[i] + module->slotW[i]; x++) {
+					uint32_t px = barRgba[y * kDisplayW + x];
+					int sum = (px & 0xFF) + ((px >> 8) & 0xFF) + ((px >> 16) & 0xFF);
+					if (sum < mn)
+						mn = sum;
+					if (sum > mx)
+						mx = sum;
+				}
+			module->slotEmpty[i] = mx - mn < 60;
 		}
 		if (module->barNvg >= 0)
 			nvgDeleteImage(vg, module->barNvg);

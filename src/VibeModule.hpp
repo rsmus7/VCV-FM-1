@@ -80,6 +80,10 @@ inline bool detectSoftkeyBar(const Frame& f, int* slotX, int* slotW) {
 		ws[i] = 80;
 	}
 	for (int r = 0; r < n; r++) {
+		// wide runs are page blocks / margins (e.g. parameter rows with
+		// solid pillars at the display edges), not key captions
+		if (widths[r] > 78)
+			continue;
 		int c = starts[r] + widths[r] / 2;
 		int best = -1, bestD = 1 << 30;
 		for (int i = 0; i < 6; i++) {
@@ -102,7 +106,9 @@ inline bool detectSoftkeyBar(const Frame& f, int* slotX, int* slotW) {
 	int assigned = 0;
 	for (int i = 0; i < 6; i++)
 		assigned += got[i];
-	if (assigned < 4)
+	// a real house-layout bar names all or nearly all six keys; pages with
+	// only a few scattered captions (parameter rows) stay uncounted
+	if (assigned < 5)
 		return false;
 	for (int i = 0; i < 6; i++) {
 		slotX[i] = xs[i];
@@ -162,6 +168,7 @@ public:
 	int slotW[6] = {80, 80, 80, 80, 80, 80};
 	int barNvg = -1;             // NVG image of the soft-key bar (built by the widget's draw)
 	uint32_t barVersion = 0;     // frame seq the bar image was built from (also: the last failed detection check)
+	bool slotEmpty[6] = {};      // per key: the copied slot pixels are flat (no caption)
 
 	bool softkeyBarActive() const {
 		if (softkeyBarMode == 1)
@@ -174,7 +181,7 @@ public:
 		// Only label-less firmwares (captions drawn only as pixels) use the
 		// detected bar.
 		for (int i = 0; i < 6; i++)
-			if (frameCache.labels[i][0])
+			if (frameCache.labels[i][0] > ' ')
 				return false;
 		return barDetected == 1;
 	}
