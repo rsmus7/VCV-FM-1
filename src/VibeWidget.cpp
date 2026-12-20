@@ -18,10 +18,16 @@ static NVGcolor rgb(uint32_t c) {
 static const char* kBtnNames[kBtnCount] = {
 	"F1", "F2", "F3", "F4", "F5", "F6",
 	"SHIFT", "OCT-", "OCT+", "ENTER",
-	"SOUND", "ENV", "LFO", "ARP", "FX", "SEQ",
+	"FX", "Sel", "Env", "LFO", "Edit", "Glo",
 	"RETURN", "HOME", "LEFT", "MENU", "RIGHT",
 	"REC", "STOP", "PLAY", "DATA",
 };
+
+// row 2 order (row 3 loses DATA: no firmware uses it)
+static const int kRow2[9] = {kBtnShift, kBtnOctDown, kBtnOctUp, kBtnEnter, kBtnReturn, kBtnHome, kBtnLeft, kBtnMenu, kBtnRight};
+
+// accent colors for the six color keys (label text)
+static const uint32_t kKColor[6] = {0xe8a33d, 0xd8d05a, 0x7dcf7d, 0x64b8e8, 0xc084e8, 0xe87474};
 
 // ---------------------------------------------------------------------------
 // Display
@@ -403,7 +409,10 @@ struct VibeKey : ParamWidget {
 				if (lab[0])
 					label = lab;
 			}
-			nvgFillColor(args.vg, pressed ? nvgRGB(0x10, 0x10, 0x10) : nvgRGB(0xc8, 0xc8, 0xcc));
+			uint32_t accent = 0xc8c8cc;
+			if (btnId >= kBtnK1 && btnId <= kBtnK6)
+				accent = kKColor[btnId - kBtnK1];
+			nvgFillColor(args.vg, pressed ? nvgRGB(0x10, 0x10, 0x10) : rgb(accent));
 			nvgFontSize(args.vg, box.size.x >= 40 ? 10 : 8);
 			nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 			nvgText(args.vg, box.size.x / 2, box.size.y / 2 + 0.5f, label, NULL);
@@ -424,7 +433,7 @@ struct VibeKeyboard : OpaqueWidget {
 	Vec mousePos;
 
 	VibeKeyboard() {
-		box.size = Vec(390, 30);
+		box.size = Vec(360, 30);
 	}
 
 	static bool isBlack(int s) {
@@ -432,21 +441,21 @@ struct VibeKeyboard : OpaqueWidget {
 		return p == 1 || p == 3 || p == 6 || p == 8 || p == 10;
 	}
 
-	// geometry: white key w = 26; black key w = 18, centered on the border
+	// geometry: white key w = 24; black key w = 16, centered on the border
 	static Vec keyBox(int s) {
 		int wi = 0;
 		for (int i = 0; i < s; i++)
 			if (!isBlack(i))
 				wi++;
 		if (!isBlack(s))
-			return Vec(wi * 26.f, 0.f);
-		return Vec(wi * 26.f - 9.f, 0.f);
+			return Vec(wi * 24.f, 0.f);
+		return Vec(wi * 24.f - 8.f, 0.f);
 	}
 
 	int keyAt(Vec pos) {
 		for (int s = 24; s >= 0; s--) {
 			Vec p = keyBox(s);
-			float w = isBlack(s) ? 18.f : 26.f;
+			float w = isBlack(s) ? 16.f : 24.f;
 			float h = isBlack(s) ? 19.f : 30.f;
 			if (pos.x >= p.x && pos.x < p.x + w && pos.y >= p.y && pos.y < p.y + h)
 				return s;
@@ -515,7 +524,7 @@ struct VibeKeyboard : OpaqueWidget {
 			Vec p = keyBox(s);
 			bool down = heldKey == s;
 			nvgBeginPath(args.vg);
-			nvgRect(args.vg, p.x, 0, 26, 30);
+			nvgRect(args.vg, p.x, 0, 24, 30);
 			nvgFillColor(args.vg, down ? nvgRGB(0x6e, 0xe7, 0xa8) : nvgRGB(0xe8, 0xe8, 0xea));
 			nvgFill(args.vg);
 			nvgStrokeWidth(args.vg, 1);
@@ -531,13 +540,13 @@ struct VibeKeyboard : OpaqueWidget {
 				nvgFillColor(args.vg, nvgRGB(0x80, 0x80, 0x84));
 				nvgFontSize(args.vg, 7);
 				nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_BOTTOM);
-				nvgText(args.vg, p.x + 13, 29, lab, NULL);
+				nvgText(args.vg, p.x + 12, 29, lab, NULL);
 			}
 			else {
 				nvgFillColor(args.vg, nvgRGB(0xa0, 0xa0, 0xa4));
 				nvgFontSize(args.vg, 7);
 				nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_BOTTOM);
-				nvgText(args.vg, p.x + 13, 29, kSemiNames[s % 12], NULL);
+				nvgText(args.vg, p.x + 12, 29, kSemiNames[s % 12], NULL);
 			}
 		}
 		// blacks
@@ -547,7 +556,7 @@ struct VibeKeyboard : OpaqueWidget {
 			Vec p = keyBox(s);
 			bool down = heldKey == s;
 			nvgBeginPath(args.vg);
-			nvgRect(args.vg, p.x, 0, 18, 19);
+			nvgRect(args.vg, p.x, 0, 16, 19);
 			nvgFillColor(args.vg, down ? nvgRGB(0x4a, 0xc4, 0x86) : nvgRGB(0x22, 0x22, 0x26));
 			nvgFill(args.vg);
 			nvgStrokeWidth(args.vg, 1);
@@ -565,7 +574,7 @@ struct VibeWidget : ModuleWidget {
 	VibeDisplay* display = nullptr;
 	VibeKey* fKeys[6] = {};
 	VibeKey* row2Keys[9] = {};
-	VibeKey* row3Keys[10] = {};
+	VibeKey* row3Keys[9] = {};
 	VibeKeyboard* keyboard = nullptr;
 	std::vector<VibeKey*> navKeys;
 	bool navShown = false;
@@ -586,25 +595,25 @@ struct VibeWidget : ModuleWidget {
 
 		// F1-F6: soft keys right under the display (captions come from the firmware)
 		for (int i = 0; i < 6; i++) {
-			VibeKey* b = createParam<VibeKey>(Vec(10 + i * 66, 289), m, VibeModule::BTN_F1_PARAM + i);
+			VibeKey* b = createParam<VibeKey>(Vec(10 + i * 62, 289), m, VibeModule::BTN_F1_PARAM + i);
 			b->module = m;
 			b->btnId = kBtnF1 + i;
-			b->box.size = Vec(60, 16);
+			b->box.size = Vec(56, 16);
 			fKeys[i] = b;
 			addParam(b);
 		}
 
 		// row: SHIFT (latching) OCT- OCT+ HOME, plus ENTER RETURN LEFT MENU RIGHT
-		// (hidden by default: most firmwares never use them)
-		static const int row2[9] = {kBtnShift, kBtnOctDown, kBtnOctUp, kBtnEnter, kBtnReturn, kBtnHome, kBtnLeft, kBtnMenu, kBtnRight};
+		// (hidden by default: most firmwares never use them; layout() packs the
+		// visible buttons gap-free)
 		for (int i = 0; i < 9; i++) {
-			VibeKey* b = createParam<VibeKey>(Vec(10 + i * 38, 309), m, VibeModule::BTN_F1_PARAM + (row2[i] - kBtnF1));
+			VibeKey* b = createParam<VibeKey>(Vec(10 + i * 41, 309), m, VibeModule::BTN_F1_PARAM + (kRow2[i] - kBtnF1));
 			b->module = m;
-			b->btnId = row2[i];
-			b->box.size = Vec(34, 16);
-			if (row2[i] == kBtnShift)
+			b->btnId = kRow2[i];
+			b->box.size = Vec(35, 16);
+			if (kRow2[i] == kBtnShift)
 				b->latch = true;
-			if (row2[i] == kBtnEnter || row2[i] == kBtnReturn || row2[i] == kBtnLeft || row2[i] == kBtnMenu || row2[i] == kBtnRight) {
+			if (kRow2[i] == kBtnEnter || kRow2[i] == kBtnReturn || kRow2[i] == kBtnLeft || kRow2[i] == kBtnMenu || kRow2[i] == kBtnRight) {
 				navKeys.push_back(b);
 				b->setVisible(m && m->showNavKeys);
 			}
@@ -613,13 +622,13 @@ struct VibeWidget : ModuleWidget {
 		}
 		navShown = m && m->showNavKeys;
 
-		// row: K1-K6 REC STOP PLAY DATA
-		static const int row3[10] = {kBtnK1, kBtnK2, kBtnK3, kBtnK4, kBtnK5, kBtnK6, kBtnRec, kBtnStop, kBtnPlay, kBtnDataPush};
-		for (int i = 0; i < 10; i++) {
-			VibeKey* b = createParam<VibeKey>(Vec(10 + i * 34, 329), m, VibeModule::BTN_F1_PARAM + (row3[i] - kBtnF1));
+		// row: FX Sel Env LFO Edit Glo REC STOP PLAY (no DATA: no firmware uses it)
+		static const int row3[9] = {kBtnK1, kBtnK2, kBtnK3, kBtnK4, kBtnK5, kBtnK6, kBtnRec, kBtnStop, kBtnPlay};
+		for (int i = 0; i < 9; i++) {
+			VibeKey* b = createParam<VibeKey>(Vec(10 + i * 41, 329), m, VibeModule::BTN_F1_PARAM + (row3[i] - kBtnF1));
 			b->module = m;
 			b->btnId = row3[i];
-			b->box.size = Vec(32, 16);
+			b->box.size = Vec(35, 16);
 			row3Keys[i] = b;
 			addParam(b);
 		}
@@ -682,11 +691,25 @@ struct VibeWidget : ModuleWidget {
 			fKeys[i]->box.size = Vec(60, fh);
 		}
 		float y2 = fy + fh + 4;
-		for (int i = 0; i < 9; i++)
-			row2Keys[i]->box.pos = Vec(10 + i * 38, y2);
+		// row 2 gap-free: without the nav keys the four visible buttons spread
+		// over the full row, with them all nine pack tightly
+		bool nav = module && module->showNavKeys;
+		float w2 = nav ? 35.f : 87.f;
+		float p2 = nav ? 41.f : 93.f;
+		int vis = 0;
+		for (int i = 0; i < 9; i++) {
+			bool isNav = kRow2[i] == kBtnEnter || kRow2[i] == kBtnReturn || kRow2[i] == kBtnLeft || kRow2[i] == kBtnMenu || kRow2[i] == kBtnRight;
+			bool show = nav || !isNav;
+			row2Keys[i]->box.size = Vec(w2, 16);
+			row2Keys[i]->box.pos = show ? Vec(10 + vis * p2, y2) : Vec(1000.f, y2);
+			if (show)
+				vis++;
+		}
 		float y3 = y2 + 20;
-		for (int i = 0; i < 10; i++)
-			row3Keys[i]->box.pos = Vec(10 + i * 34, y3);
+		for (int i = 0; i < 9; i++) {
+			row3Keys[i]->box.pos = Vec(10 + i * 41, y3);
+			row3Keys[i]->box.size = Vec(35, 16);
+		}
 		keyboard->box.pos = Vec(10, y3 + (bar ? 36.f : 20.f));
 	}
 
@@ -712,105 +735,6 @@ struct VibeWidget : ModuleWidget {
 		ModuleWidget::draw(args);
 	}
 
-	// does the strip look like a soft-key bar (a few blocks of buttons on a
-	// quiet background), and where do its six captions sit?
-	static bool detectSoftkeyBar(const Frame& f, int* slotX, int* slotW) {
-		const int barY = kDisplayH - 38;
-		// dominant color of the strip
-		std::map<uint16_t, int> cnt;
-		for (int y = barY; y < kDisplayH; y++)
-			for (int x = 0; x < kDisplayW; x += 2)
-				cnt[f.fb[y * kDisplayW + x]]++;
-		uint16_t bg = 0;
-		int bgN = 0;
-		for (auto& kv : cnt)
-			if (kv.second > bgN) {
-				bgN = kv.second;
-				bg = kv.first;
-			}
-		auto diff = [](uint16_t a, uint16_t b) {
-			int dr = (int)(((a >> 11) & 0x1F) - ((b >> 11) & 0x1F));
-			int dg = (int)(((a >> 5) & 0x3F) - ((b >> 5) & 0x3F));
-			int db = (int)((a & 0x1F) - (b & 0x1F));
-			dr = dr < 0 ? -dr : dr;
-			dg = dg < 0 ? -dg : dg;
-			db = db < 0 ? -db : db;
-			return dr > 9 || dg > 12 || db > 9;   // ~28/255 in each channel
-		};
-		uint8_t act[kDisplayW] = {0};
-		for (int x = 0; x < kDisplayW; x++) {
-			int a = 0;
-			for (int y = barY; y < kDisplayH; y++)
-				if (diff(f.fb[y * kDisplayW + x], bg))
-					a++;
-			act[x] = (uint8_t)(a >= 6 ? 1 : 0);
-		}
-		// runs of active columns, tiny gaps merged (real bars have ~6 px gaps)
-		std::vector<int> starts, widths;
-		int run = -1, gap = 0;
-		for (int x = 0; x <= kDisplayW; x++) {
-			bool on = x < kDisplayW && act[x];
-			if (on && run < 0) {
-				run = x;
-				gap = 0;
-			}
-			else if (on) {
-				gap = 0;
-			}
-			else if (run >= 0) {
-				gap++;
-				if (gap > 4 || x == kDisplayW) {
-					int w = x - gap - run + 1;
-					if (w >= 20 && w <= 120) {
-						starts.push_back(run);
-						widths.push_back(w);
-					}
-					run = -1;
-				}
-			}
-		}
-		int n = (int)starts.size();
-		if (n < 4 || n > 8)
-			return false;
-		// assign the runs to the six expected slots by their centers
-		int xs[6], ws[6];
-		bool got[6] = {false};
-		for (int i = 0; i < 6; i++) {
-			xs[i] = i * 80;
-			ws[i] = 80;
-		}
-		for (int r = 0; r < n; r++) {
-			int c = starts[r] + widths[r] / 2;
-			int best = -1, bestD = 1 << 30;
-			for (int i = 0; i < 6; i++) {
-				int d = c - (i * 80 + 40);
-				if (d < 0)
-					d = -d;
-				if (d < bestD) {
-					bestD = d;
-					best = i;
-				}
-			}
-			if (best >= 0 && bestD <= 45 && (!got[best] || widths[r] > ws[best])) {
-				got[best] = true;
-				xs[best] = starts[r] - 4 < 0 ? 0 : starts[r] - 4;
-				ws[best] = widths[r] + 8 > 120 ? 120 : widths[r] + 8;
-				if (xs[best] + ws[best] > kDisplayW)
-					ws[best] = kDisplayW - xs[best];
-			}
-		}
-		int assigned = 0;
-		for (int i = 0; i < 6; i++)
-			assigned += got[i];
-		if (assigned < 4)
-			return false;
-		for (int i = 0; i < 6; i++) {
-			slotX[i] = xs[i];
-			slotW[i] = ws[i];
-		}
-		return true;
-	}
-
 	// the display's bottom bar (480 x 38) as one image for the F1–F6 buttons
 	void updateSoftkeyBar(NVGcontext* vg) {
 		const Frame& f = module->frameCache;
@@ -821,14 +745,20 @@ struct VibeWidget : ModuleWidget {
 			}
 			return;
 		}
-		// in auto mode decide once per firmware load (after a few frames) whether
-		// the strip is a soft-key bar at all; if not, show the full display instead
-		if (module->softkeyBarMode == 0 && module->barDetected < 0) {
+		// in auto mode decide per firmware load whether the strip is a soft-key
+		// bar at all. Many firmwares only draw their bar once their page is up
+		// (the first frames show a splash), so a "no bar" verdict is re-checked
+		// every ~2 s until a bar shows up; a found bar is never un-detected.
+		if (module->softkeyBarMode == 0 && module->barDetected != 1) {
 			if (f.seq < 6)
 				return;
-			module->barDetected = detectSoftkeyBar(f, module->slotX, module->slotW) ? 1 : 0;
-			if (module->barDetected == 0)
+			if (module->barDetected == 0 && f.seq - module->barVersion < 120)
 				return;
+			module->barDetected = detectSoftkeyBar(f, module->slotX, module->slotW) ? 1 : 0;
+			if (module->barDetected == 0) {
+				module->barVersion = f.seq;
+				return;
+			}
 		}
 		module->barVersion = f.seq;
 		const int barY = kDisplayH - 38;
@@ -902,7 +832,7 @@ struct VibeWidget : ModuleWidget {
 		}
 		nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 		static const float abx[3] = {436.f, 486.f, 536.f};
-		static const char* kStaticABD[3] = {"A", "B", "DATA"};
+		static const char* kStaticABD[3] = {"SELECT", "PRESET", "ALGO"};
 		for (int i = 0; i < 3; i++) {
 			if (hasLink && encNames[4 + i][0]) {
 				// name above the knob, value as a badge inside it (the knob
@@ -929,13 +859,14 @@ struct VibeWidget : ModuleWidget {
 			}
 		}
 
-		// jack labels
+		// jack labels: close to their jack, clear of the button rows and the
+		// keyboard (button rows end at x=376, the keyboard at x=370)
 		nvgFillColor(args.vg, nvgRGB(0x90, 0x94, 0x98));
 		nvgFontSize(args.vg, 8);
 		nvgTextAlign(args.vg, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
 		const char* inNames[5] = {"IN L", "IN R", "PEDAL", "SYNC", "MIDI IN"};
 		for (int i = 0; i < 5; i++)
-			nvgText(args.vg, 414, 254 + i * 24, inNames[i], NULL);
+			nvgText(args.vg, 422, 254 + i * 24, inNames[i], NULL);
 		nvgFontSize(args.vg, 7);
 		nvgText(args.vg, 462, 254, "V/OCT", NULL);
 		nvgText(args.vg, 462, 278, "GATE", NULL);

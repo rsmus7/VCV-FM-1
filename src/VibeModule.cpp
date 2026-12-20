@@ -14,7 +14,7 @@ static const int kBtnIds[] = {
 	kBtnShift, kBtnOctDown, kBtnOctUp, kBtnEnter,
 	kBtnK1, kBtnK2, kBtnK3, kBtnK4, kBtnK5, kBtnK6,
 	kBtnReturn, kBtnHome, kBtnLeft, kBtnMenu, kBtnRight,
-	kBtnRec, kBtnStop, kBtnPlay, kBtnDataPush,
+	kBtnRec, kBtnStop, kBtnPlay,
 };
 
 static int midiLen(uint8_t st) {

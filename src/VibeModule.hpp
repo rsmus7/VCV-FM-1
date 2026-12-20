@@ -6,8 +6,111 @@
 #include "VibePlugin.hpp"
 #include "VibeHost.hpp"
 #include <atomic>
+#include <map>
+#include <vector>
 
 namespace vibe {
+
+/* does the strip look like a soft-key bar (a few blocks of buttons on a
+   quiet background), and where do its six captions sit? */
+// quiet background), and where do its six captions sit?
+inline bool detectSoftkeyBar(const Frame& f, int* slotX, int* slotW) {
+	const int barY = kDisplayH - 38;
+	// dominant color of the strip
+	std::map<uint16_t, int> cnt;
+	for (int y = barY; y < kDisplayH; y++)
+		for (int x = 0; x < kDisplayW; x += 2)
+			cnt[f.fb[y * kDisplayW + x]]++;
+	uint16_t bg = 0;
+	int bgN = 0;
+	for (auto& kv : cnt)
+		if (kv.second > bgN) {
+			bgN = kv.second;
+			bg = kv.first;
+		}
+	auto diff = [](uint16_t a, uint16_t b) {
+		int dr = (int)(((a >> 11) & 0x1F) - ((b >> 11) & 0x1F));
+		int dg = (int)(((a >> 5) & 0x3F) - ((b >> 5) & 0x3F));
+		int db = (int)((a & 0x1F) - (b & 0x1F));
+		dr = dr < 0 ? -dr : dr;
+		dg = dg < 0 ? -dg : dg;
+		db = db < 0 ? -db : db;
+		return dr > 9 || dg > 12 || db > 9;   // ~28/255 in each channel
+	};
+	uint8_t act[kDisplayW] = {0};
+	for (int x = 0; x < kDisplayW; x++) {
+		int a = 0;
+		for (int y = barY; y < kDisplayH; y++)
+			if (diff(f.fb[y * kDisplayW + x], bg))
+				a++;
+		act[x] = (uint8_t)(a >= 6 ? 1 : 0);
+	}
+	// runs of active columns, tiny gaps merged (real bars have ~6 px gaps)
+	std::vector<int> starts, widths;
+	int run = -1, gap = 0;
+	for (int x = 0; x <= kDisplayW; x++) {
+		bool on = x < kDisplayW && act[x];
+		if (on && run < 0) {
+			run = x;
+			gap = 0;
+		}
+		else if (on) {
+			gap = 0;
+		}
+		else if (run >= 0) {
+			gap++;
+			if (gap > 4 || x == kDisplayW) {
+				int w = x - gap - run + 1;
+				if (w >= 20 && w <= 120) {
+					starts.push_back(run);
+					widths.push_back(w);
+				}
+				run = -1;
+			}
+		}
+	}
+	int n = (int)starts.size();
+	if (n < 4 || n > 8)
+		return false;
+	// assign the runs to the six expected slots by their centers
+	int xs[6], ws[6];
+	bool got[6] = {false};
+	for (int i = 0; i < 6; i++) {
+		xs[i] = i * 80;
+		ws[i] = 80;
+	}
+	for (int r = 0; r < n; r++) {
+		int c = starts[r] + widths[r] / 2;
+		int best = -1, bestD = 1 << 30;
+		for (int i = 0; i < 6; i++) {
+			int d = c - (i * 80 + 40);
+			if (d < 0)
+				d = -d;
+			if (d < bestD) {
+				bestD = d;
+				best = i;
+			}
+		}
+		if (best >= 0 && bestD <= 45 && (!got[best] || widths[r] > ws[best])) {
+			got[best] = true;
+			xs[best] = starts[r] - 4 < 0 ? 0 : starts[r] - 4;
+			ws[best] = widths[r] + 8 > 120 ? 120 : widths[r] + 8;
+			if (xs[best] + ws[best] > kDisplayW)
+				ws[best] = kDisplayW - xs[best];
+		}
+	}
+	int assigned = 0;
+	for (int i = 0; i < 6; i++)
+		assigned += got[i];
+	if (assigned < 4)
+		return false;
+	for (int i = 0; i < 6; i++) {
+		slotX[i] = xs[i];
+		slotW[i] = ws[i];
+	}
+	return true;
+}
+
 
 class VibeModule : public Module {
 public:
@@ -58,7 +161,7 @@ public:
 	int slotX[6] = {0, 80, 160, 240, 320, 400};   // per soft key: the caption's source column range
 	int slotW[6] = {80, 80, 80, 80, 80, 80};
 	int barNvg = -1;             // NVG image of the soft-key bar (built by the widget's draw)
-	uint32_t barVersion = 0;     // frame seq the bar image was built from
+	uint32_t barVersion = 0;     // frame seq the bar image was built from (also: the last failed detection check)
 
 	bool softkeyBarActive() const {
 		return softkeyBarMode == 1 || (softkeyBarMode == 0 && barDetected != 0);
@@ -69,6 +172,7 @@ public:
 
 	json_t* dataToJson() override;
 	void dataFromJson(json_t* root) override;
+
 
 	void loadFirmware(const std::string& path);
 	void ensureStoreDir();
