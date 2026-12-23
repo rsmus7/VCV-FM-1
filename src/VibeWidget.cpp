@@ -39,13 +39,13 @@ static const uint32_t kKColor[6] = {0x4e6f92, 0x6e6f4e, 0x3f7a52, 0x50659a, 0x7a
 static const float kJackX[3] = {436.f, 486.f, 536.f};
 static const float kJackY[4] = {260.f, 294.f, 328.f, 362.f};
 
-// light plates behind the audio in/out port columns so the ports and
-// their names read clearly
-struct VibePortHighlight : OpaqueWidget {
+// light plates behind the four audio ports (IN L/R, OUT L/R) so they
+// read clearly; drawn under all controls, never eats a mouse click
+struct VibePortHighlight : TransparentWidget {
 	void draw(const DrawArgs& args) override {
 		for (int c = 0; c < 3; c += 2) {
 			nvgBeginPath(args.vg);
-			nvgRoundedRect(args.vg, kJackX[c] - 25, 234, 50, 141, 7);
+			nvgRoundedRect(args.vg, kJackX[c] - 25, kJackY[2] - 24, 50, 72, 7);
 			nvgFillColor(args.vg, nvgRGB(0xd4, 0xd6, 0xda));
 			nvgFill(args.vg);
 			nvgStrokeWidth(args.vg, 1);
@@ -699,6 +699,14 @@ struct VibeWidget : ModuleWidget {
 			display = d;
 		}
 
+		// the port plates must sit UNDER every control: added here, before
+		// any button or encoder can cover them
+		{
+			VibePortHighlight* ph = createWidget<VibePortHighlight>(Vec(0, 0));
+			ph->box.size = Vec(600, 380);
+			addChild(ph);
+		}
+
 		// F1-F6: soft keys right under the display (captions come from the firmware)
 		for (int i = 0; i < 6; i++) {
 			VibeKey* b = createParam<VibeKey>(Vec(10 + i * 62, 289), m, VibeModule::BTN_F1_PARAM + i);
@@ -768,11 +776,6 @@ struct VibeWidget : ModuleWidget {
 
 		// jacks: three columns centered under the SELECT / PRESET / ALGO
 		// knobs, four ports each, their labels sit centered above them
-		{
-			VibePortHighlight* ph = createWidget<VibePortHighlight>(Vec(0, 0));
-			ph->box.size = Vec(600, 380);
-			addChild(ph);
-		}
 		addInput(createInputCentered<PJ301MPort>(Vec(kJackX[0], kJackY[0]), m, VibeModule::PEDAL_INPUT));
 		addInput(createInputCentered<PJ301MPort>(Vec(kJackX[0], kJackY[1]), m, VibeModule::SYNC_INPUT));
 		addInput(createInputCentered<PJ301MPort>(Vec(kJackX[0], kJackY[2]), m, VibeModule::INL_INPUT));
@@ -992,8 +995,9 @@ struct VibeWidget : ModuleWidget {
 			}
 		}
 
-		// jack names: centered above each port, one column under each knob;
-		// the audio columns sit on light plates, so their names are dark
+		// jack names: centered just above each port, one column under each
+		// knob; the four audio ports sit on light plates, so their names
+		// are dark, the rest keep the light gray
 		nvgFontSize(args.vg, 7);
 		nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 		static const char* jackNames[3][4] = {
@@ -1002,9 +1006,11 @@ struct VibeWidget : ModuleWidget {
 			{"CV", "GATE", "OUT L", "OUT R"},
 		};
 		for (int c = 0; c < 3; c++) {
-			nvgFillColor(args.vg, c == 1 ? nvgRGB(0x90, 0x94, 0x98) : nvgRGB(0x2e, 0x30, 0x34));
-			for (int r = 0; r < 4; r++)
-				nvgText(args.vg, kJackX[c], kJackY[r] - 17, jackNames[c][r], NULL);
+			for (int r = 0; r < 4; r++) {
+				bool onPlate = r >= 2 && c != 1;
+				nvgFillColor(args.vg, onPlate ? nvgRGB(0x2e, 0x30, 0x34) : nvgRGB(0x90, 0x94, 0x98));
+				nvgText(args.vg, kJackX[c], kJackY[r] - 15, jackNames[c][r], NULL);
+			}
 		}
 	}
 
