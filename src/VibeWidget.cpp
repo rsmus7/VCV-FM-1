@@ -39,6 +39,22 @@ static const uint32_t kKColor[6] = {0x4e6f92, 0x6e6f4e, 0x3f7a52, 0x50659a, 0x7a
 static const float kJackX[3] = {436.f, 486.f, 536.f};
 static const float kJackY[4] = {260.f, 294.f, 328.f, 362.f};
 
+// light plates behind the audio in/out port columns so the ports and
+// their names read clearly
+struct VibePortHighlight : OpaqueWidget {
+	void draw(const DrawArgs& args) override {
+		for (int c = 0; c < 3; c += 2) {
+			nvgBeginPath(args.vg);
+			nvgRoundedRect(args.vg, kJackX[c] - 25, 234, 50, 141, 7);
+			nvgFillColor(args.vg, nvgRGB(0xd4, 0xd6, 0xda));
+			nvgFill(args.vg);
+			nvgStrokeWidth(args.vg, 1);
+			nvgStrokeColor(args.vg, nvgRGB(0xb6, 0xb8, 0xbc));
+			nvgStroke(args.vg);
+		}
+	}
+};
+
 static NVGcolor dim(NVGcolor c, float f) {
 	c.r *= f;
 	c.g *= f;
@@ -305,8 +321,38 @@ struct VibeKey : ParamWidget {
 	int padId = 0;
 	bool isPad = false;
 	bool latch = false;   // click toggles and stays down (SHIFT), like holding it on the hardware
+	ui::Tooltip* tooltip = NULL;
 
 	VibeKey() {}
+
+	~VibeKey() {
+		if (tooltip) {
+			APP->scene->removeChild(tooltip);
+			delete tooltip;
+		}
+	}
+
+	// hover popup: what the key does, named by the firmware when it says so
+	std::string tooltipText() {
+		if (isPad)
+			return "Pad " + std::to_string(padId + 1);
+		std::string t = kBtnNames[btnId];
+		if (module && module->host.ok()) {
+			const Frame& f = module->frameCache;
+			char lab[9];
+			memcpy(lab, f.labels[btnId], 8);
+			lab[8] = 0;
+			bool hasText = false;
+			for (char* s = lab; *s; s++)
+				if (*s > ' ' && *s < 127) {
+					hasText = true;
+					break;
+				}
+			if (hasText)
+				return t + " = " + lab + "   (function named by the firmware)";
+		}
+		return t + "   (no function name from firmware)";
+	}
 
 	int paramIndex() const {
 		if (isPad)
@@ -332,6 +378,29 @@ struct VibeKey : ParamWidget {
 		*color = c;
 		*level = l;
 		return c != 0 && l > 0.01f;
+	}
+
+	void onEnter(const EnterEvent& e) override {
+		// skip ParamWidget::onEnter (its value tooltip); show the key's
+		// function instead
+		if (rack::settings::tooltips && !isPad && !tooltip) {
+			tooltip = new ui::Tooltip;
+			APP->scene->addChild(tooltip);
+		}
+	}
+
+	void onLeave(const LeaveEvent& e) override {
+		if (tooltip) {
+			APP->scene->removeChild(tooltip);
+			delete tooltip;
+			tooltip = NULL;
+		}
+	}
+
+	void step() override {
+		if (tooltip)
+			tooltip->text = tooltipText();
+		ParamWidget::step();
 	}
 
 	void onButton(const ButtonEvent& e) override {
@@ -699,6 +768,11 @@ struct VibeWidget : ModuleWidget {
 
 		// jacks: three columns centered under the SELECT / PRESET / ALGO
 		// knobs, four ports each, their labels sit centered above them
+		{
+			VibePortHighlight* ph = createWidget<VibePortHighlight>(Vec(0, 0));
+			ph->box.size = Vec(600, 380);
+			addChild(ph);
+		}
 		addInput(createInputCentered<PJ301MPort>(Vec(kJackX[0], kJackY[0]), m, VibeModule::PEDAL_INPUT));
 		addInput(createInputCentered<PJ301MPort>(Vec(kJackX[0], kJackY[1]), m, VibeModule::SYNC_INPUT));
 		addInput(createInputCentered<PJ301MPort>(Vec(kJackX[0], kJackY[2]), m, VibeModule::INL_INPUT));
@@ -918,8 +992,8 @@ struct VibeWidget : ModuleWidget {
 			}
 		}
 
-		// jack names: centered above each port, one column under each knob
-		nvgFillColor(args.vg, nvgRGB(0x90, 0x94, 0x98));
+		// jack names: centered above each port, one column under each knob;
+		// the audio columns sit on light plates, so their names are dark
 		nvgFontSize(args.vg, 7);
 		nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 		static const char* jackNames[3][4] = {
@@ -927,9 +1001,11 @@ struct VibeWidget : ModuleWidget {
 			{"V/OCT", "GATE", "MIDI IN", "MIDI OUT"},
 			{"CV", "GATE", "OUT L", "OUT R"},
 		};
-		for (int c = 0; c < 3; c++)
+		for (int c = 0; c < 3; c++) {
+			nvgFillColor(args.vg, c == 1 ? nvgRGB(0x90, 0x94, 0x98) : nvgRGB(0x2e, 0x30, 0x34));
 			for (int r = 0; r < 4; r++)
 				nvgText(args.vg, kJackX[c], kJackY[r] - 17, jackNames[c][r], NULL);
+		}
 	}
 
 	void drawLayer(const DrawArgs& args, int layer) override {
@@ -963,6 +1039,39 @@ struct VibeWidget : ModuleWidget {
 				std::string p = m->firmwarePath;
 				m->loadFirmware(p);
 			}));
+		}
+
+		// the firmware self-test: what it declares about itself and its keys.
+		// Read-only on purpose - pressing keys remotely could trigger SAVE.
+		if (m->host.ok()) {
+			const Frame& f = m->frameCache;
+			menu->addChild(new MenuSeparator);
+			menu->addChild(createMenuLabel("Firmware check"));
+			menu->addChild(createMenuLabel("Name: " + m->host.firmwareName()));
+			menu->addChild(createMenuLabel(f.valid ? "Display frames: OK" : "Display frames: none"));
+			std::string named, unnamed;
+			for (int i = 0; i < kBtnCount; i++) {
+				char lab[9];
+				memcpy(lab, f.labels[i], 8);
+				lab[8] = 0;
+				bool hasText = false;
+				for (char* s = lab; *s; s++)
+					if (*s > ' ' && *s < 127) {
+						hasText = true;
+						break;
+					}
+				if (hasText)
+					named += (named.empty() ? "" : ", ") + std::string(kBtnNames[i]) + "=" + lab;
+				else
+					unnamed += (unnamed.empty() ? "" : ", ") + std::string(kBtnNames[i]);
+			}
+			if (named.empty())
+				named = "none";
+			if (unnamed.empty())
+				unnamed = "none";
+			menu->addChild(createMenuLabel("Key functions: " + named));
+			menu->addChild(createMenuLabel("Unnamed keys: " + unnamed));
+			menu->addChild(createMenuLabel("Hover a key to see its function"));
 		}
 
 		menu->addChild(new MenuSeparator);
