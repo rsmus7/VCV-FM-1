@@ -45,7 +45,7 @@ struct VibePortHighlight : TransparentWidget {
 	void draw(const DrawArgs& args) override {
 		for (int c = 0; c < 3; c += 2) {
 			nvgBeginPath(args.vg);
-			nvgRoundedRect(args.vg, kJackX[c] - 25, kJackY[2] - 24, 50, 72, 7);
+			nvgRoundedRect(args.vg, kJackX[c] - 22, kJackY[2] - 21, 44, 68, 7);
 			nvgFillColor(args.vg, nvgRGB(0xd4, 0xd6, 0xda));
 			nvgFill(args.vg);
 			nvgStrokeWidth(args.vg, 1);
@@ -451,25 +451,31 @@ struct VibeKey : ParamWidget {
 		else
 			nvgRoundedRect(args.vg, 0, 0, box.size.x, box.size.y, 4);
 		NVGcolor base = pressed ? nvgRGB(0x8a, 0x8a, 0x90) : nvgRGB(0x3a, 0x3a, 0x40);
-		NVGcolor labelCol = pressed ? nvgRGB(0x10, 0x10, 0x10) : nvgRGB(0xc8, 0xc8, 0xcc);
 		if (!isPad && btnId >= kBtnK1 && btnId <= kBtnK6) {
 			// the color keys wear their color like the VSTi UI
-			uint32_t c = kKColor[btnId - kBtnK1];
-			base = pressed ? rgb(c) : dim(rgb(c), 0.55f);
-			labelCol = pressed ? nvgRGB(0x10, 0x10, 0x10) : nvgRGB(0xe8, 0xe8, 0xea);
+			base = pressed ? rgb(kKColor[btnId - kBtnK1]) : dim(rgb(kKColor[btnId - kBtnK1]), 0.55f);
 		}
-		else if (!isPad && btnId == kBtnRec && !pressed)
-			labelCol = nvgRGB(0xd0, 0x60, 0x60);
-		else if (!isPad && btnId == kBtnPlay && !pressed)
-			labelCol = nvgRGB(0x40, 0xc0, 0x80);
 		nvgFillColor(args.vg, base);
 		nvgFill(args.vg);
+		NVGcolor eff = base;
 		if (lit) {
 			NVGcolor lc = rgb(c);
-			lc.a = clamp(l, 0.15f, 1.f);
+			float a = clamp(l, 0.15f, 1.f);
+			lc.a = a;
 			nvgFillColor(args.vg, lc);
 			nvgFill(args.vg);
+			eff.r = base.r * (1.f - a) + lc.r * a;
+			eff.g = base.g * (1.f - a) + lc.g * a;
+			eff.b = base.b * (1.f - a) + lc.b * a;
 		}
+		// the label must read on whatever the surface now is: dark text on a
+		// bright fill, light text on a dark one (lit LEDs included)
+		float effLum = 0.2126f * eff.r + 0.7152f * eff.g + 0.0722f * eff.b;
+		NVGcolor labelCol = effLum > 0.45f ? nvgRGB(0x10, 0x10, 0x10) : nvgRGB(0xe8, 0xe8, 0xea);
+		if (!pressed && !lit && !isPad && btnId == kBtnRec)
+			labelCol = nvgRGB(0xd0, 0x60, 0x60);
+		if (!pressed && !lit && !isPad && btnId == kBtnPlay)
+			labelCol = nvgRGB(0x40, 0xc0, 0x80);
 		nvgStrokeWidth(args.vg, 1);
 		nvgStrokeColor(args.vg, nvgRGB(0x60, 0x60, 0x66));
 		nvgStroke(args.vg);
@@ -477,7 +483,7 @@ struct VibeKey : ParamWidget {
 		if (isPad) {
 			char num[12];
 			snprintf(num, sizeof num, "%d", padId + 1);
-			nvgFillColor(args.vg, nvgRGB(0x6a, 0x6e, 0x72));
+			nvgFillColor(args.vg, effLum > 0.45f ? nvgRGB(0x10, 0x10, 0x10) : nvgRGB(0xa8, 0xac, 0xb0));
 			nvgFontSize(args.vg, 7);
 			nvgTextAlign(args.vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
 			nvgText(args.vg, 2, 1, num, NULL);
@@ -962,7 +968,7 @@ struct VibeWidget : ModuleWidget {
 				nvgText(args.vg, 509, y + 8, encValues[i], NULL);
 			}
 			else {
-				nvgFillColor(args.vg, nvgRGB(0x90, 0x94, 0x98));
+				nvgFillColor(args.vg, nvgRGB(0xa2, 0xa6, 0xaa));
 				nvgText(args.vg, 509, y, kStaticE[i], NULL);
 			}
 		}
@@ -989,7 +995,7 @@ struct VibeWidget : ModuleWidget {
 				}
 			}
 			else {
-				nvgFillColor(args.vg, nvgRGB(0x90, 0x94, 0x98));
+				nvgFillColor(args.vg, nvgRGB(0xa2, 0xa6, 0xaa));
 				nvgFontSize(args.vg, 9);
 				nvgText(args.vg, abx[i], 199, kStaticABD[i], NULL);
 			}
@@ -1008,7 +1014,7 @@ struct VibeWidget : ModuleWidget {
 		for (int c = 0; c < 3; c++) {
 			for (int r = 0; r < 4; r++) {
 				bool onPlate = r >= 2 && c != 1;
-				nvgFillColor(args.vg, onPlate ? nvgRGB(0x2e, 0x30, 0x34) : nvgRGB(0x90, 0x94, 0x98));
+				nvgFillColor(args.vg, onPlate ? nvgRGB(0x2e, 0x30, 0x34) : nvgRGB(0xa2, 0xa6, 0xaa));
 				nvgText(args.vg, kJackX[c], kJackY[r] - 15, jackNames[c][r], NULL);
 			}
 		}
