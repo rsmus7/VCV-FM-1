@@ -160,6 +160,10 @@ public:
 
 	std::string firmwarePath;
 	bool showNavKeys = false;   // ENTER RETURN LEFT MENU RIGHT buttons (hidden by default)
+	// the load-time control check (verifyControls): the firmware exposes the
+	// FM-1 param set, so the wheels keep the VSTi functions (SELECT / B /
+	// DATA with SHIFT+DATA = SELECT); a native VIBE firmware gets A / B / DATA
+	bool fm1Controls = false;
 	// the display's bottom soft-key bar on the F1–F6 buttons:
 	// 0 = auto (detect it in the frame), 1 = always, 2 = off
 	int softkeyBarMode = 0;
@@ -194,6 +198,7 @@ public:
 
 
 	void loadFirmware(const std::string& path);
+	void verifyControls();
 	void ensureStoreDir();
 	void sendKey(int id, bool down) {
 		host.pushEvent({kEventKey, (uint8_t)id, (uint8_t)(down ? 1 : 0), {0, 0, 0}, down ? 0.8f : 0.f});

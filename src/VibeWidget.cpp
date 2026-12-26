@@ -34,16 +34,17 @@ static const int kRow3[11] = {kBtnK1, kBtnK2, kBtnK3, kBtnK4, kBtnK5, kBtnK6, kB
 // ENV green, LFO blue, ARP maroon, EDIT purple)
 static const uint32_t kKColor[6] = {0x4e6f92, 0x6e6f4e, 0x3f7a52, 0x50659a, 0x7a4444, 0x5c4a6e};
 
-// jack geometry: three columns centered under the SELECT / DATA / ALGO
+// jack geometry: three columns centered under the SELECT / B / DATA
 // knobs, four ports each, labels centered above every port
 static const float kJackX[3] = {436.f, 486.f, 536.f};
 static const float kJackY[4] = {260.f, 294.f, 328.f, 362.f};
 
-// the three wheels left to right: SELECT / DATA / ALGO, like the FM-1 and
-// the VSTi. The converted FM-1 firmwares' shim maps VE_A = SELECT,
-// VE_B = ALGORITHM and VE_DATA = PRESETS (SHIFT: SELECT), so the DATA wheel
-// must send VE_DATA and the ALGO wheel VE_B
-static const int kEncAtPos[3] = {4, 6, 5};
+// the three wheels left to right: SELECT / B / DATA, like the VSTi. The
+// converted FM-1 firmwares' shim maps VE_A = SELECT, VE_B = B (algorithm)
+// and VE_DATA = DATA (presets; SHIFT: SELECT), and the load-time check
+// (VibeModule::verifyControls) confirms the firmware's param list says so;
+// a native VIBE firmware gets the honest A / B / DATA instead
+static const int kEncAtPos[3] = {4, 5, 6};
 
 // light plates behind the four audio ports (IN L/R, OUT L/R) so they
 // read clearly; drawn under all controls, never eats a mouse click
@@ -768,8 +769,8 @@ struct VibeWidget : ModuleWidget {
 
 		layout();
 
-		// encoders: K1-K4 column centered above the DATA wheel,
-		// SELECT / DATA / ALGO row below the display
+		// encoders: K1-K4 column centered above the B wheel,
+		// SELECT / B / DATA row below the display
 		for (int i = 0; i < 4; i++) {
 			VibeEncoder* e = createWidget<VibeEncoder>(Vec(486 - 17, 42 + i * 42 - 17));
 			e->module = m;
@@ -786,7 +787,7 @@ struct VibeWidget : ModuleWidget {
 			}
 		}
 
-		// jacks: three columns centered under the SELECT / DATA / ALGO
+		// jacks: three columns centered under the SELECT / B / DATA
 		// knobs, four ports each, their labels sit centered above them
 		addInput(createInputCentered<PJ301MPort>(Vec(kJackX[0], kJackY[0]), m, VibeModule::PEDAL_INPUT));
 		addInput(createInputCentered<PJ301MPort>(Vec(kJackX[0], kJackY[1]), m, VibeModule::SYNC_INPUT));
@@ -980,7 +981,9 @@ struct VibeWidget : ModuleWidget {
 		}
 		nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 		static const float abx[3] = {436.f, 486.f, 536.f};
-		static const char* kStaticABD[3] = {"SELECT", "DATA", "ALGO"};
+		static const char* kAbdFm1[3] = {"SELECT", "B", "DATA"};
+		static const char* kAbdVibe[3] = {"A", "B", "DATA"};
+		const char* const* abd = module && module->fm1Controls ? kAbdFm1 : kAbdVibe;
 		for (int i = 0; i < 3; i++) {
 			int enc = kEncAtPos[i];
 			if (hasLink && encNames[enc][0]) {
@@ -1004,7 +1007,7 @@ struct VibeWidget : ModuleWidget {
 			else {
 				nvgFillColor(args.vg, nvgRGB(0xa2, 0xa6, 0xaa));
 				nvgFontSize(args.vg, 9);
-				nvgText(args.vg, abx[i], 199, kStaticABD[i], NULL);
+				nvgText(args.vg, abx[i], 199, abd[i], NULL);
 			}
 		}
 

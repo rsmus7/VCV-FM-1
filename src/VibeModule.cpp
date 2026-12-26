@@ -85,6 +85,26 @@ void VibeModule::loadFirmware(const std::string& path) {
 	barVersion = 0;
 	barCheckTime = 0;
 	barStreak = 0;
+	// and the control check: the wheels and buttons must keep the VSTi
+	// functions with every firmware
+	verifyControls();
+}
+
+void VibeModule::verifyControls() {
+	// control parity with the VSTi: the converted FM-1 firmwares' shim maps
+	// VE_1..4 = Knob 1-4, VE_A = SELECT, VE_B = B (algorithm) and
+	// VE_DATA = DATA (presets; SHIFT: SELECT) and names exactly those in its
+	// param list. When the firmware says the same, the VSTi functions are
+	// verified; anything else (a native VIBE firmware) gets the honest
+	// A / B / DATA wheels and, when it talks Link, its own names.
+	static const char* const kFm1Ids[7] = {"knob1", "knob2", "knob3", "knob4", "select", "algorithm", "presets"};
+	fm1Controls = host.ok() && host.paramCount() == 7;
+	for (int i = 0; fm1Controls && i < 7; i++)
+		fm1Controls = host.paramId(i) == kFm1Ids[i];
+	if (fm1Controls)
+		fprintf(stderr, "[VibeFM] controls verified (VSTi parity): K1-K4 = Knob 1-4, SELECT = select, B = algorithm, DATA = presets, SHIFT+DATA = SELECT\n");
+	else
+		fprintf(stderr, "[VibeFM] firmware exposes %d params, not the FM-1 set - wheels act as A / B / DATA, names from Link when the firmware says them\n", host.ok() ? host.paramCount() : 0);
 }
 
 void VibeModule::onSampleRateChange() {
