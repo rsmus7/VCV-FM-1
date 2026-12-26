@@ -34,10 +34,16 @@ static const int kRow3[11] = {kBtnK1, kBtnK2, kBtnK3, kBtnK4, kBtnK5, kBtnK6, kB
 // ENV green, LFO blue, ARP maroon, EDIT purple)
 static const uint32_t kKColor[6] = {0x4e6f92, 0x6e6f4e, 0x3f7a52, 0x50659a, 0x7a4444, 0x5c4a6e};
 
-// jack geometry: three columns centered under the SELECT / PRESET / ALGO
+// jack geometry: three columns centered under the SELECT / DATA / ALGO
 // knobs, four ports each, labels centered above every port
 static const float kJackX[3] = {436.f, 486.f, 536.f};
 static const float kJackY[4] = {260.f, 294.f, 328.f, 362.f};
+
+// the three wheels left to right: SELECT / DATA / ALGO, like the FM-1 and
+// the VSTi. The converted FM-1 firmwares' shim maps VE_A = SELECT,
+// VE_B = ALGORITHM and VE_DATA = PRESETS (SHIFT: SELECT), so the DATA wheel
+// must send VE_DATA and the ALGO wheel VE_B
+static const int kEncAtPos[3] = {4, 6, 5};
 
 // light plates behind the four audio ports (IN L/R, OUT L/R) so they
 // read clearly; drawn under all controls, never eats a mouse click
@@ -762,8 +768,8 @@ struct VibeWidget : ModuleWidget {
 
 		layout();
 
-		// encoders: K1-K4 column centered above the PRESET knob,
-		// SELECT / PRESET / ALGO row below the display
+		// encoders: K1-K4 column centered above the DATA wheel,
+		// SELECT / DATA / ALGO row below the display
 		for (int i = 0; i < 4; i++) {
 			VibeEncoder* e = createWidget<VibeEncoder>(Vec(486 - 17, 42 + i * 42 - 17));
 			e->module = m;
@@ -775,12 +781,12 @@ struct VibeWidget : ModuleWidget {
 			for (int i = 0; i < 3; i++) {
 				VibeEncoder* e = createWidget<VibeEncoder>(Vec(xs[i] - 17, 220 - 17));
 				e->module = m;
-				e->encId = 4 + i;
+				e->encId = kEncAtPos[i];
 				addChild(e);
 			}
 		}
 
-		// jacks: three columns centered under the SELECT / PRESET / ALGO
+		// jacks: three columns centered under the SELECT / DATA / ALGO
 		// knobs, four ports each, their labels sit centered above them
 		addInput(createInputCentered<PJ301MPort>(Vec(kJackX[0], kJackY[0]), m, VibeModule::PEDAL_INPUT));
 		addInput(createInputCentered<PJ301MPort>(Vec(kJackX[0], kJackY[1]), m, VibeModule::SYNC_INPUT));
@@ -974,16 +980,17 @@ struct VibeWidget : ModuleWidget {
 		}
 		nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 		static const float abx[3] = {436.f, 486.f, 536.f};
-		static const char* kStaticABD[3] = {"SELECT", "PRESET", "ALGO"};
+		static const char* kStaticABD[3] = {"SELECT", "DATA", "ALGO"};
 		for (int i = 0; i < 3; i++) {
-			if (hasLink && encNames[4 + i][0]) {
+			int enc = kEncAtPos[i];
+			if (hasLink && encNames[enc][0]) {
 				// name above the knob, value as a badge inside it (the knob
 				// spacing is too tight for longer lines)
 				nvgFillColor(args.vg, nvgRGB(0xb8, 0xbc, 0xc0));
 				nvgFontSize(args.vg, 7);
-				nvgText(args.vg, abx[i], 197, encNames[4 + i], NULL);
-				if (encValues[4 + i][0]) {
-					float tw = nvgTextBounds(args.vg, 0, 0, encValues[4 + i], NULL, NULL);
+				nvgText(args.vg, abx[i], 197, encNames[enc], NULL);
+				if (encValues[enc][0]) {
+					float tw = nvgTextBounds(args.vg, 0, 0, encValues[enc], NULL, NULL);
 					NVGcolor bg = nvgRGB(0x14, 0x14, 0x16);
 					bg.a = 0.85f;
 					nvgBeginPath(args.vg);
@@ -991,7 +998,7 @@ struct VibeWidget : ModuleWidget {
 					nvgFillColor(args.vg, bg);
 					nvgFill(args.vg);
 					nvgFillColor(args.vg, nvgRGB(0x6e, 0xe7, 0xa8));
-					nvgText(args.vg, abx[i], 220, encValues[4 + i], NULL);
+					nvgText(args.vg, abx[i], 220, encValues[enc], NULL);
 				}
 			}
 			else {
