@@ -230,7 +230,7 @@ private:
 
 	std::string mediaFolder;
 	uint16_t padState_ = 0;
-	uint16_t buttonState_ = 0;
+	uint32_t buttonState_ = 0;
 	float encPrev_[kEncCount] = {0.f};
 
 	// sample batching (the firmware runs in 128-frame blocks)

@@ -157,11 +157,11 @@ void VibeModule::flushBlock(int n) {
 		}
 	}
 
-	uint16_t state = 0;
+	uint32_t state = 0;
 	for (int i = 0; i < (int)LENGTHOF(kBtnIds); i++)
 		if (params[BTN_F1_PARAM + i].getValue() > 0.5f)
 			state |= 1 << i;
-	uint16_t changed = state ^ buttonState_;
+	uint32_t changed = state ^ buttonState_;
 	if (changed) {
 		for (int i = 0; i < (int)LENGTHOF(kBtnIds); i++) {
 			if (!(changed & (1 << i)))

@@ -468,6 +468,10 @@ struct VibeKey : ParamWidget {
 		if (lit) {
 			NVGcolor lc = rgb(c);
 			float a = clamp(l, 0.15f, 1.f);
+			// REC arms dimly in some firmwares (OberVave reports 0.2): the
+			// record state must always read as a strong red
+			if (btnId == kBtnRec && l > 0.15f)
+				a = a < 0.85f ? 0.85f : a;
 			lc.a = a;
 			nvgFillColor(args.vg, lc);
 			nvgFill(args.vg);
